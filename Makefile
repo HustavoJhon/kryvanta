@@ -14,6 +14,7 @@ help: ## Show available commands
 ## ---- Setup ----
 .PHONY: install install-py install-web
 install: install-py install-web ## Install all dependencies (locked)
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 
 install-py: ## Install Python 3.13 + backend deps with uv
 	$(UV) python install 3.13
