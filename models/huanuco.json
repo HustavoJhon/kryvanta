@@ -1,0 +1,76 @@
+{
+  "id": "huanuco",
+  "name": "Modelo etnohistórico de Huánuco (provisional)",
+  "version": "0.1.0",
+  "status": "provisional",
+  "summary": "Expectativas estructurales de un registro administrativo decimal inca del tipo descrito en las visitas de Huánuco (Chupaychu). Es una HIPÓTESIS de trabajo: describe qué rasgos medibles tendría un quipu compatible con ese tipo de registro. Coincidir con ella no descifra ni identifica ningún quipu.",
+  "verification_note": "Los parámetros numéricos marcados como 'unverified' no se han contrastado con la edición de la fuente ni con la definición oficial del reto. Deben confirmarse antes de interpretar el ranking.",
+  "sources": [
+    {
+      "id": "visita1549",
+      "citation": "Visita de los Chupachos (1549). Ed. en Ortiz de Zúñiga, I. Visita de la provincia de León de Huánuco en 1562, t. II, Huánuco: Universidad Nacional Hermilio Valdizán, 1967-1972 (ed. J. V. Murra).",
+      "note": "Lista de obligaciones tributarias de los Chupaychu declarada a partir de registros en quipu."
+    },
+    {
+      "id": "julien1988",
+      "citation": "Julien, C. J. (1988). How Inca decimal administration worked. Ethnohistory 35(3): 257-279.",
+      "note": "Jerarquía decimal de unidades administrativas (chunka 10, pachaka 100, waranqa 1000, hunu 10 000)."
+    }
+  ],
+  "eligibility": {
+    "min_cords": 10,
+    "min_value_completeness": 0.5
+  },
+  "expectations": [
+    {
+      "id": "decimal_magnitude",
+      "label": "Magnitudes de un censo por unidades decimales",
+      "kind": "max_decimal_place",
+      "params": { "target": 3, "tolerance": 1 },
+      "weight": 0.2,
+      "rationale": "Un registro de grupos de unidades domésticas organizados en waranqa (1000) alcanzaría valores del orden de miles.",
+      "source": "julien1988",
+      "verification": "verified_concept"
+    },
+    {
+      "id": "total_magnitude",
+      "label": "Total del orden de la población declarada",
+      "kind": "log_total_near",
+      "params": { "target": 4000, "tolerance_log10": 0.5 },
+      "weight": 0.15,
+      "rationale": "Los Chupaychu se describen como cuatro waranqa (≈4000 unidades domésticas) en tiempo inca.",
+      "source": "visita1549",
+      "verification": "unverified"
+    },
+    {
+      "id": "group_count",
+      "label": "Número de grupos comparable a las subdivisiones",
+      "kind": "group_count_near",
+      "params": { "target": 4, "scale": 2 },
+      "weight": 0.15,
+      "rationale": "Cuatro waranqa sugieren una partición de primer nivel en ~4 bloques. Es una expectativa débil.",
+      "source": "visita1549",
+      "verification": "unverified"
+    },
+    {
+      "id": "round_values",
+      "label": "Predominio de cifras decimales redondas",
+      "kind": "share_multiple_of_10",
+      "params": {},
+      "weight": 0.2,
+      "rationale": "Las cuotas expresadas en unidades decimales (decenas, centenas) producirían valores múltiplos de 10.",
+      "source": "julien1988",
+      "verification": "verified_concept"
+    },
+    {
+      "id": "summation",
+      "label": "Jerarquía de sumas (subtotales y totales)",
+      "kind": "sum_cords_vs_null",
+      "params": { "max_window": 12, "min_target": 10, "mode": "adjacent" },
+      "weight": 0.3,
+      "rationale": "Un registro administrativo jerárquico incluiría cuerdas que totalizan grupos de cuerdas. Se evalúa contra un modelo nulo de permutación.",
+      "source": "julien1988",
+      "verification": "verified_concept"
+    }
+  ]
+}
