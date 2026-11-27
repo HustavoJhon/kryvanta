@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from kryvanta import __version__
 from kryvanta.api.errors import register_error_handlers
 from kryvanta.api.middleware import request_context
-from kryvanta.api.routes import corpus, health, khipus, research
+from kryvanta.api.routes import assistant, corpus, health, khipus, research
 from kryvanta.config import Settings, get_settings
 from kryvanta.log import configure_logging
 
@@ -35,6 +35,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.middleware("http")(request_context)
     register_error_handlers(app)
-    for module in (health, corpus, khipus, research):
+    for module in (health, corpus, khipus, research, assistant):
         app.include_router(module.router, prefix=API_PREFIX)
     return app

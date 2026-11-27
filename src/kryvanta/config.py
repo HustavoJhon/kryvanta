@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # Experiment runs and cached derived artifacts (gitignored, reproducible).
     results_dir: Path = Path("results")
 
+    # Research assistant. "auto" uses Anthropic when credentials exist, else offline.
+    llm_provider: Literal["auto", "anthropic", "offline"] = "auto"
+    llm_model: str = "claude-opus-5-5"
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+
     @field_validator("data_dir", mode="before")
     @classmethod
     def _empty_data_dir_is_unset(cls, value: object) -> object:
