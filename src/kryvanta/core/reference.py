@@ -158,7 +158,7 @@ def score_expectation(
         t = res.test
         observed |= {"null_mean": t.null_mean, "z": t.z}
         p_min = 1 / (n_resamples + 1)
-        s = float(np.clip(math.log10(t.p_value) / math.log10(p_min), 0, 1))
+        s = float(np.clip(math.log10(t.p_value) / math.log10(p_min), 0, 1)) + 0.0  # no -0.0
         return ExpectationScore(id=e.id, score=s, observed=observed, p_value=t.p_value)
     raise ValueError(f"Unknown expectation kind {e.kind}")  # pragma: no cover
 
