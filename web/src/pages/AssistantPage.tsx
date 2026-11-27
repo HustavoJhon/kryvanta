@@ -62,7 +62,10 @@ export function AssistantPage() {
   const [error, setError] = useState<Error | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), [msgs, busy])
+  useEffect(() => {
+    // Braces matter: scrollIntoView may return a Promise, which React must not get as a cleanup.
+    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [msgs, busy])
 
   const send = async (q: string) => {
     if (!q.trim() || busy) return

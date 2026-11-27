@@ -58,6 +58,7 @@ const responses: [RegExp, unknown][] = [
   [/\/experiments$/, { items: [] }],
   [/\/khipus\/KH0001\/knots$/, { kh: 'KH0001', knots: {} }],
   [/\/khipus\/KH0001$/, khipu],
+  [/\/assistant\/status$/, { configured: 'auto', active: 'offline', model: 'reglas', anthropic_credentials: false, tools: [] }],
 ]
 
 function renderAt(path: string) {
@@ -88,6 +89,15 @@ describe('routing', () => {
   it('renders the system page from the health endpoint', async () => {
     renderAt('/sistema')
     expect(await screen.findByText('test')).toBeInTheDocument()
+  })
+
+  it('renders the assistant even when scrollIntoView returns a Promise', async () => {
+    // Recent Chromium returns a Promise from scrollIntoView; an effect must not return it.
+    Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as unknown as typeof Element.prototype.scrollIntoView
+    const view = renderAt('/asistente')
+    expect(await screen.findByRole('heading', { name: 'Asistente de investigación' })).toBeInTheDocument()
+    expect(await screen.findByText('offline')).toBeInTheDocument()
+    view.unmount()
   })
 
   it('renders not found for unknown routes', () => {
