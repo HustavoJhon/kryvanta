@@ -17,16 +17,19 @@ import {
   Spinner,
 } from '../components/ui'
 import { api, type Job, type Run } from '../lib/api'
-import { fmtValue } from '../lib/format'
+import { fmtValue, pval } from '../lib/format'
+
+const isP = (k: string) => /(^|_)(p|q)_value$|^p_value$|^q_value$/.test(k)
+const fmtCell = (k: string, v: unknown) => (isP(k) && typeof v === 'number' ? pval(v) : fmtValue(v))
 import { useAsync } from '../lib/useAsync'
 
 function KeyValues({ data }: { data: Record<string, unknown> }) {
   return (
-    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-xs">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
       {Object.entries(data).map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="truncate text-ink-muted">{k}</dt>
-          <dd className="text-right font-mono text-ink">{fmtValue(v)}</dd>
+          <dt className="whitespace-nowrap text-ink-muted">{k}</dt>
+          <dd className="break-all text-right font-mono text-ink">{fmtCell(k, v)}</dd>
         </div>
       ))}
     </dl>
@@ -49,7 +52,7 @@ function RecordsTable({ rows }: { rows: Record<string, unknown>[] }) {
             <tr key={i}>
               {cols.map((c) => (
                 <td key={c} className={`px-3 py-1 ${c === 'q_value' && typeof r[c] === 'number' && (r[c] as number) < 0.05 ? 'text-success' : ''}`}>
-                  {c === 'kh' ? <RecordLink kh={String(r[c])} /> : fmtValue(r[c])}
+                  {c === 'kh' ? <RecordLink kh={String(r[c])} /> : fmtCell(c, r[c])}
                 </td>
               ))}
             </tr>

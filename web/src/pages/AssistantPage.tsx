@@ -23,7 +23,7 @@ interface Msg {
 
 const SUGGESTIONS = [
   '¿Qué contiene el corpus y cuáles son sus limitaciones?',
-  '¿Por qué KH0383 aparece en el ranking de Huánuco?',
+  '¿Por qué KH0405 aparece en el ranking de Huánuco?',
   'Resume el experimento E02 de cuerdas suma.',
   'Compara KH0002 y KH0007.',
 ]
