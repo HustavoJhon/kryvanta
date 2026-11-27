@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppShell } from './components/layout/AppShell'
+import { RouteError } from './pages/RouteError'
 import { AssistantPage } from './pages/AssistantPage'
 import { ComparePage } from './pages/ComparePage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -17,6 +18,7 @@ import { SystemPage } from './pages/SystemPage'
 export const routes: RouteObject[] = [
   {
     element: <AppShell />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <DashboardPage /> },
       { path: 'quipus', element: <ExplorerPage /> },
