@@ -33,14 +33,20 @@ packages = ["src/kryvanta"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
+pythonpath = ["."]
+markers = ["realdata: requires the real dataset via KRYVANTA_DATA_DIR"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py313"
 src = ["src", "tests"]
+extend-exclude = ["tests/fixtures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/factory.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.13"
