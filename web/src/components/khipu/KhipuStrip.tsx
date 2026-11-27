@@ -130,7 +130,7 @@ export function KhipuStrip({
               fill={k % 2 ? '#282828' : '#32302f'}
               opacity={0.55}
             />
-            {!compact && (
+            {!compact && (k === 0 || b.x0 - bands[k - 1].x0 >= 22) && (
               <text x={b.x0 - spacing / 2 + 4} y={TOP - 10} className="fill-ink-subtle font-mono" fontSize={9}>
                 G{b.gi + 1}
               </text>

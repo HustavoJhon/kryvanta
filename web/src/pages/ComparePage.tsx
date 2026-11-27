@@ -18,6 +18,7 @@ import {
 } from '../components/ui'
 import { api } from '../lib/api'
 import { num } from '../lib/format'
+import { FEATURE_LABELS } from '../lib/labels'
 import { useAsync } from '../lib/useAsync'
 
 const COMPONENT_LABELS: Record<string, string> = {
@@ -66,7 +67,7 @@ function Result({ a, b }: { a: string; b: string }) {
               <tbody className="divide-y divide-border">
                 {Object.keys(d.feature_docs).map((f) => (
                   <tr key={f} title={d.feature_docs[f]}>
-                    <td className="px-4 py-1.5 text-ink-muted">{d.feature_docs[f]}</td>
+                    <td className="px-4 py-1.5 text-ink-muted">{FEATURE_LABELS[f] ?? d.feature_docs[f]}</td>
                     <td className="px-4 py-1.5 text-right font-mono">{num(d.a.features[f], 3)}</td>
                     <td className="px-4 py-1.5 text-right font-mono">{num(d.b.features[f], 3)}</td>
                   </tr>
