@@ -116,7 +116,9 @@ def _explain(components: list[ComponentResult]) -> list[str]:
         obs = ", ".join(f"{k}={_fmt(v)}" for k, v in c.observed.items() if v is not None)
         sig = ""
         if c.p_value is not None:
-            sig = f"; p={c.p_value:.3f}" + (f", q={c.q_value:.3f}" if c.q_value is not None else "")
+            sig = f"; p={_fmt_p(c.p_value)}" + (
+                f", q={_fmt_p(c.q_value)}" if c.q_value is not None else ""
+            )
         flag = " [parámetro sin verificar]" if c.verification == "unverified" else ""
         lines.append(
             f"{c.label}: puntuación {c.score:.2f} × peso {c.weight:.2f} "
@@ -126,6 +128,11 @@ def _explain(components: list[ComponentResult]) -> list[str]:
     if missing:
         lines.append("No computable: " + ", ".join(missing) + ".")
     return lines
+
+
+def _fmt_p(p: float) -> str:
+    """Small p-values stay visible (2e-04), never rounded to 0.000."""
+    return f"{p:.1e}" if p < 0.001 else f"{p:.3f}"
 
 
 def _fmt(v: float | int | str | None) -> str:

@@ -80,3 +80,10 @@ def test_summation_score_tracks_p_not_z() -> None:
     expected = min(1.0, max(0.0, math.log10(s.p_value) / math.log10(1 / 200)))
     assert s.score == pytest.approx(expected)
     assert s.observed["z"] is None or s.score < 1.0 or s.p_value <= 1 / 200
+
+
+def test_small_p_values_not_rounded_to_zero() -> None:
+    from kryvanta.core.ranking import _fmt_p
+
+    assert _fmt_p(0.0002) == "2.0e-04"
+    assert _fmt_p(0.0112) == "0.011"
