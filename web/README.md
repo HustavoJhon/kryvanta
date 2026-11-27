@@ -1,32 +1,13 @@
-# React + TypeScript + Vite
+# Kryvanta web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + TypeScript + Vite + Tailwind CSS v4 frontend. See the root
+[README](../README.md) for setup; from the repo root use `make web`,
+`make test-web`, `make lint-web` and `make typecheck-web`.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- Theme tokens (Gruvbox dark) live in `src/index.css` under `@theme`. Use the
+  semantic tokens (`bg-surface`, `text-ink-muted`, `border-border`, `text-accent`,
+  `text-danger`…) instead of raw colors.
+- Data fetching: `useAsync(loader)` returns `loading | success | error` and a
+  `reload()`; render with `LoadingState`, `ErrorState` and `EmptyState`.
+- API calls go through `src/lib/api.ts`, which maps the backend error envelope
+  to `ApiError`.
