@@ -96,6 +96,38 @@ def monte_carlo(
     return np.fromiter((statistic(g) for _ in range(n_resamples)), np.float64, n_resamples)
 
 
+@dataclass(frozen=True)
+class AdaptiveTest:
+    test: NullTest
+    refined: bool
+
+
+def adaptive_monte_carlo(
+    observed: float,
+    draw: Callable[[np.random.Generator], float],
+    n_resamples: int,
+    seed: int,
+    alternative: Alternative = "greater",
+    refine_below: float = 0.02,
+    refine_resamples: int = 9999,
+) -> AdaptiveTest:
+    """Two-stage Monte Carlo test for many simultaneous tests.
+
+    Stage 1 uses ``n_resamples`` draws. If its p-value is ``<= refine_below``
+    the test is repeated with ``refine_resamples`` *fresh* draws (independent
+    seed) and that p-value is reported. With B draws the smallest attainable
+    p is 1/(B+1): e.g. 0.005 for B=199, which can never survive BH correction
+    across hundreds of tests. Refining only promising tests restores the
+    resolution at a fraction of the cost. Each reported p-value is a valid
+    Monte Carlo p-value for its own draws.
+    """
+    first = null_test(observed, monte_carlo(draw, n_resamples, seed), alternative)
+    if first.p_value > refine_below or refine_resamples <= n_resamples:
+        return AdaptiveTest(first, False)
+    second = null_test(observed, monte_carlo(draw, refine_resamples, seed + 1_000_003), alternative)
+    return AdaptiveTest(second, True)
+
+
 def permutation_test(
     data: FloatArray,
     statistic: Callable[[FloatArray], float],

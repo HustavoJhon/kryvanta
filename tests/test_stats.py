@@ -71,3 +71,14 @@ def test_group_kfold_never_leaks() -> None:
 def test_leak_detection() -> None:
     with pytest.raises(AssertionError):
         stats.assert_no_group_leak([0], [1], ["a", "a"])
+
+
+def test_adaptive_refines_only_promising() -> None:
+    def draw(g: np.random.Generator) -> float:
+        return float(g.normal())
+
+    strong = stats.adaptive_monte_carlo(10.0, draw, 99, 0, refine_resamples=1999)
+    assert strong.refined and strong.test.n_resamples == 1999
+    assert strong.test.p_value == pytest.approx(1 / 2000)
+    weak = stats.adaptive_monte_carlo(0.0, draw, 99, 0, refine_resamples=1999)
+    assert not weak.refined and weak.test.n_resamples == 99
