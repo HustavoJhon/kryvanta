@@ -20,6 +20,11 @@ def test_env_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert s.log_level == "DEBUG"
 
 
+def test_empty_data_dir_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KRYVANTA_DATA_DIR", "")
+    assert Settings().data_dir is None
+
+
 def test_invalid_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KRYVANTA_API_PORT", "0")
     with pytest.raises(ValueError):
