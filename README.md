@@ -33,14 +33,13 @@ interpreter declared in `.python-version`. Always run Python through `uv run`
 ## Setup
 
 ```bash
-make install          # uv python install 3.13 + uv sync --locked + pnpm install
-cp .env.example .env  # optional; adjust settings
+make install          # Python 3.13 + deps + pnpm install; creates .env if missing
 ```
 
-To enable data access, point `KRYVANTA_DATA_DIR` to your local copy of the
-official dataset (absolute path, outside this repository). The dataset is never
-committed, modified or redistributed; SQLite files are opened with
-`mode=ro&immutable=1`.
+The dataset is included in this private repository (`quipus_hackathon_sqlite/`,
+`quipus_hackathon_csv/`); `make install` creates `.env` pointing to it. The files
+are never modified: SQLite is opened with `mode=ro&immutable=1`. Do not
+redistribute them outside the team (see [docs/DATA.md](docs/DATA.md)).
 
 ## Science
 

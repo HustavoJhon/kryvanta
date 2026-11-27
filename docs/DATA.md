@@ -4,7 +4,7 @@
 
 | Item | Value |
 |------|-------|
-| Local file | `quipus_hackathon.sqlite` (export version 2026-11-22), referenced via `KRYVANTA_DATA_DIR` |
+| Local file | `quipus_hackathon_sqlite/quipus_hackathon.sqlite` (export version 2026-11-22), referenced via `KRYVANTA_DATA_DIR` |
 | Underlying measurements | Open Khipu Repository (OKR) 2.1.0 — <https://doi.org/10.5281/zenodo.18025748> |
 | Sources inside the export | `okr` (khipu.db) and `as1_as9` (supplement KH0002_0010/AS1-AS9.db, same publication) |
 | License of the measurements | MIT License, © 2022 Open Khipu Repository Team (shipped as `LICENSE-OKR.txt` and in `metadatos.licencia_original`) |
@@ -16,16 +16,22 @@ them as new observations.
 
 **Usage policy in this repository**
 
-- The dataset files are **not committed** and must not be redistributed from
-  this repository. Each user points `KRYVANTA_DATA_DIR` at their own copy.
-- The OKR measurements are MIT-licensed, which permits use and modification
-  with the copyright notice. The curated selection and export were distributed
-  for the Quipu hackathon; their own terms (the event rules) were **not
-  reviewed** here. If they restrict use outside the event, the ingest layer
-  must be pointed at the public OKR release instead (same identifiers with
-  source prefix; see `fuentes_quipu`).
-- Derived outputs (`data/processed/`, experiment results) are gitignored and
-  rebuilt from the source with `make ingest` / `make experiments`.
+- The dataset files are **versioned in this private repository** so the team
+  can work from a single clone: `quipus_hackathon_sqlite/` (used by the code)
+  and `quipus_hackathon_csv/`, each with its `LEEME.txt` and `LICENSE-OKR.txt`.
+  They are byte-identical copies of the delivered files (sha256 below) and
+  must never be edited; the code opens the SQLite as read-only and immutable.
+- Do **not** make this repository public or redistribute the files outside the
+  team without reviewing the terms of the curated export (the event rules were
+  not reviewed here). The OKR measurements themselves are MIT-licensed and the
+  license notice travels with the files.
+- Derived outputs (`results/`) are gitignored and rebuilt with
+  `make experiments`.
+
+| File | sha256 |
+|---|---|
+| `quipus_hackathon_sqlite/quipus_hackathon.sqlite` | `d4bd55e2b070883e100d77360e2f617b40d9f9980c309a9ad2e99394f67fc15e` |
+| `quipus_hackathon_csv/quipus_hackathon.csv` | `5b01b1a215c1461ac11863fb84028e6ca8e50ee46fd79c617be1caaab9ac6744` |
 
 ## Units of analysis
 
