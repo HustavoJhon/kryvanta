@@ -38,7 +38,7 @@ from typing import Literal
 import numpy as np
 
 from kryvanta.core.model import FloatArray, KhipuRecord
-from kryvanta.core.stats import NullTest, monte_carlo, null_test
+from kryvanta.core.stats import NullTest, adaptive_monte_carlo
 
 SumMode = Literal["adjacent", "anywhere"]
 
@@ -163,6 +163,8 @@ def sum_relations(
     mode: SumMode = "adjacent",
     n_resamples: int = 0,
     seed: int | None = 0,
+    refine_below: float = 0.0,
+    refine_resamples: int = 0,
 ) -> SumRelationResult:
     v = record.values
     mask = sum_cord_mask(v, max_window, min_target, mode)
@@ -174,7 +176,15 @@ def sum_relations(
         def draw(g: np.random.Generator) -> float:
             return float(sum_cord_mask(permute_values(v, g), max_window, min_target, mode).sum())
 
-        test = null_test(float(mask.sum()), monte_carlo(draw, n_resamples, seed), "greater")
+        test = adaptive_monte_carlo(
+            float(mask.sum()),
+            draw,
+            n_resamples,
+            seed or 0,
+            "greater",
+            refine_below,
+            refine_resamples,
+        ).test
     return SumRelationResult(
         n_targets=n_targets,
         n_sum_cords=int(mask.sum()),
@@ -188,5 +198,7 @@ def sum_relations(
             "mode": mode,
             "n_resamples": n_resamples,
             "seed": seed,
+            "refine_below": refine_below,
+            "refine_resamples": refine_resamples,
         },
     )

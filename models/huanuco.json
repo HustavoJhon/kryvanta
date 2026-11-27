@@ -66,7 +66,7 @@
       "id": "summation",
       "label": "Jerarquía de sumas (subtotales y totales)",
       "kind": "sum_cords_vs_null",
-      "params": { "max_window": 12, "min_target": 10, "mode": "adjacent" },
+      "params": { "max_window": 12, "min_target": 10, "mode": "adjacent", "refine_below": 0.02, "refine_resamples": 4999 },
       "weight": 0.3,
       "rationale": "Un registro administrativo jerárquico incluiría cuerdas que totalizan grupos de cuerdas. Se evalúa contra un modelo nulo de permutación.",
       "source": "julien1988",

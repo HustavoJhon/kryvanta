@@ -16,10 +16,12 @@ Scoring functions
 * ``share_multiple_of_10``: share of complete values >= 10 that are multiples of 10.
 * ``sum_cords_vs_null``: Monte Carlo test of the adjacent-sum-cord count
   against the within-record value permutation null;
-  score = ``clip(log10(p) / log10(1 / (B + 1)), 0, 1)``: 0 when p = 1, 1 at the
-  smallest attainable p. The z effect size is reported but NOT used, because
-  with sparse discrete nulls (e.g. mean 0.07) a single hit yields z > 3 while
-  p stays non-significant.
+  score = ``clip(log10(p) / log10(1 / (B + 1)), 0, 1)`` with B the stage-1
+  resamples: 0 when p = 1, 1 at p <= 1/(B+1). Tests with p <= ``refine_below``
+  are re-run with ``refine_resamples`` fresh draws (two-stage Monte Carlo) so
+  q-values across records have enough resolution. The z effect size is
+  reported but NOT used, because with sparse discrete nulls (e.g. mean
+  0.07) a single hit yields z > 3 while p stays non-significant.
 
 An expectation that cannot be computed (e.g. no values) yields ``None``; it is
 excluded and the record's ``coverage`` (share of weight computable) drops.
@@ -144,6 +146,8 @@ def score_expectation(
             mode=str(p.get("mode", "adjacent")),  # type: ignore[arg-type]
             n_resamples=n_resamples,
             seed=seed,
+            refine_below=float(p.get("refine_below", 0.02)),
+            refine_resamples=int(p.get("refine_resamples", 4999)),
         )
         observed: dict[str, float | int | str | None] = {
             "n_sum_cords": res.n_sum_cords,
@@ -153,7 +157,7 @@ def score_expectation(
             return ExpectationScore(id=e.id, score=None, observed=observed)
         t = res.test
         observed |= {"null_mean": t.null_mean, "z": t.z}
-        p_min = 1 / (t.n_resamples + 1)
+        p_min = 1 / (n_resamples + 1)
         s = float(np.clip(math.log10(t.p_value) / math.log10(p_min), 0, 1))
         return ExpectationScore(id=e.id, score=s, observed=observed, p_value=t.p_value)
     raise ValueError(f"Unknown expectation kind {e.kind}")  # pragma: no cover
