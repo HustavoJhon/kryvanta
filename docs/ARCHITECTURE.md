@@ -1,7 +1,12 @@
 # Kryvanta — Architecture proposal (pre-kickoff)
 
-Status: **proposal only**. Nothing here is implemented yet. Challenge-specific
-logic starts after the official kickoff.
+Status: **generic infrastructure implemented** (config, logging, error envelope,
+health check, read-only data access, frontend shell). No challenge-specific logic,
+dataset processing or results exist yet; those start after the official kickoff.
+
+Implemented: `ingest` → `src/kryvanta/data` (locator + read-only SQLite),
+`api` → `src/kryvanta/api`, `web` → `web/`. Pending after kickoff: `core`,
+`experiments/`, dataset-specific loaders.
 
 ## Principles
 
@@ -39,7 +44,7 @@ logic starts after the official kickoff.
 
 ```
 kryvanta/
-├── src/kryvanta/{ingest,core,api}/
+├── src/kryvanta/{data,core,api}/
 ├── tests/
 ├── experiments/        # numbered, reproducible scripts
 ├── web/                # frontend
@@ -55,7 +60,7 @@ kryvanta/
 |-----------|------------------------------------------|
 | Python    | 3.13 via `uv` (pinned with `.python-version`) |
 | Deps      | `uv` lockfile                            |
-| Data      | stdlib `sqlite3`, pandas or polars       |
+| Data      | stdlib `sqlite3` (ro/immutable); pandas or polars added after kickoff |
 | API       | FastAPI + uvicorn                        |
-| Quality   | ruff, pytest                             |
-| Frontend  | pnpm + Vite + React + TS                 |
+| Quality   | ruff, mypy --strict, pytest              |
+| Frontend  | pnpm + Vite + React 19 + TS + Tailwind v4 + react-router; vitest + oxlint |
