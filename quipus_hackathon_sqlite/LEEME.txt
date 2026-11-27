@@ -1,0 +1,31 @@
+DATOS DEL HACKATÓN ECOSISTEMA DEL QUIPU
+Versión 2026-11-22
+
+ARCHIVOS
+quipus_hackathon.csv contiene una fila por cuerda colgante y 37,526 filas de datos. Usa UTF-8 con BOM, comas y encabezados. Se puede importar en Excel o leer con Python/R. Los campos vacíos corresponden a NULL; no son cero.
+quipus_hackathon.sqlite contiene exactamente las mismas filas en la vista reto_color_valor_posicion. También contiene el inventario, las relaciones con las fichas, nudos, grupos de nudos, colores por intervalo, catálogo de colores, metadatos, diccionario y consultas de ejemplo. No requiere un servidor MySQL ni archivos externos para consultarlo.
+verificacion.json contiene los controles y las huellas SHA256 de ambos archivos.
+
+ALCANCE
+El inventario conserva las 600 unidades QU de la selección curatorial vigente. Hay 582 unidades con cuerdas colgantes exportables y 18 sin ellas. Las 17 unidades previamente documentadas sin detalle individual siguen en el inventario; se añade QU0082/KH0085, cuya ficha tiene cuerdas de otros niveles pero ninguna de nivel 1. No se crean cuerdas ficticias para esas unidades. Las 600 unidades QU no equivalen a 600 fichas SQLite ni a 600 casos completos para todas las variables.
+Sólo se incluyen cuerdas con CORD_LEVEL=1 y selección vigente habilitada. Subsidiarias y niveles negativos quedan fuera del reto. No se usa la regla R/V como variable del reto. No se modifican los archivos entregados a Genaro.
+
+LAS TRES VARIABLES
+Color: se conservan los códigos FULL_COLOR y sus operadores, sin convertirlos a colores simples. Varios códigos por cuerda se separan con |; los intervalos exactos y los componentes se consultan en colores. Un código compuesto como YB:W es distinto de dos colores pertenecientes a intervalos separados. No ordenar los códigos alfabéticamente para construir secuencias.
+Valor: suma derivada de las contribuciones knot.knot_value_type de los nudos de la cuerda. Sólo se presenta como valor completo cuando todos sus nudos fuente están en la tabla aceptada y sus contribuciones son enteros positivos. Ceros de contribución, datos omitidos o ausencia de nudos dejan valor vacío y tienen estado_valor explícito. Una cuerda sin nudos no se interpreta automáticamente como cero. El detalle auditable está en nudos y cuerdas.valor_parcial. No se usa TOTAL_VALUE de knot_cluster, que en estas fuentes no es un total de cuerda utilizable. No se infiere una nueva lectura de los nudos a partir de sus formas o vueltas.
+Posición: posicion es el ordinal CORD_ORDINAL observado. posicion_cm es ATTACH_POS observado, incluido el cero. grupo_inicio_cm describe al grupo de cuerdas, no la posición individual. Son referencias distintas y no se sustituyen entre sí. Para secuencias, ordenar por codigo_qu, codigo_kh, posicion y cuerda_uid, revisando repeticiones o huecos. En unidades que agrupan varios KH no existe un orden físico único entre las fichas.
+
+CALIDAD Y USO
+estado_color, estado_valor, conexion_estado e incidencias_json hacen visibles las limitaciones. registros_color_no_aceptados identifica cuerdas cuyas filas de color fuente no coinciden con las aceptadas; el color disponible puede ser parcial y no se cuenta como completo. Las referencias de padre inferidas o sin resolver se conservan etiquetadas; la pertenencia al reto se basa en el nivel observado. Los grupos con propietario ambiguo o incompatible no se exportan como posiciones de grupo válidas. Hay 24,680 filas con color completo, valor derivable y ordinal positivo; esta disponibilidad no constituye validación científica general.
+Para aprendizaje automático, mantener juntos los registros de cada grupo_particion al separar entrenamiento y prueba. No se proporcionan etiquetas de desciframiento ni una validación de hipótesis arqueológicas.
+
+EMPEZAR CON SQLITE
+sqlite3 quipus_hackathon.sqlite
+SELECT codigo_qu,codigo_kh,posicion,color,valor FROM reto_color_valor_posicion LIMIT 10;
+SELECT * FROM consultas_ejemplo;
+SELECT * FROM diccionario WHERE tabla='reto_color_valor_posicion';
+
+FUENTES Y ATRIBUCIÓN
+Open Khipu Repository 2.1.0, https://doi.org/10.5281/zenodo.18025748
+Fuentes originales: khipu.db y suplemento KH0002_0010/AS1-AS9.db de la misma publicación. Se conservan identificadores con prefijo de fuente para evitar colisiones.
+La selección y nomenclatura del proyecto siguen los criterios documentados de Alejo Rojas. Anthony Cueva preparó la exportación y los controles informáticos. Las mediciones pertenecen a los autores y contribuyentes del Open Khipu Repository; no se presentan como nuevas observaciones del equipo. La licencia original acompaña los datos y también está en metadatos de SQLite.
