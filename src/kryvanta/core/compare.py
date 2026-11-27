@@ -92,7 +92,8 @@ class FeatureMatrix:
 
 def feature_matrix(records: Sequence[KhipuRecord]) -> FeatureMatrix:
     keys = [r.kh for r in records]
-    raw = np.array([[features(r)[f] for f in FEATURES] for r in records], dtype=np.float64)
+    rows = [features(r) for r in records]
+    raw = np.array([[row[f] for f in FEATURES] for row in rows], dtype=np.float64)
     with np.errstate(all="ignore"):
         center = np.nanmedian(raw, axis=0)
         q75, q25 = np.nanpercentile(raw, [75, 25], axis=0)
