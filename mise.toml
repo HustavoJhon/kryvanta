@@ -1,0 +1,4 @@
+# Inside this project, `python` resolves to the uv-managed .venv (Python 3.13).
+# Use `uv add` / `uv pip` instead of pip.
+[env]
+_.python.venv = { path = ".venv" }
