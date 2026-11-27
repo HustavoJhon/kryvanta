@@ -1,39 +1,33 @@
-# Kryvanta — Work plan
+# Plan de trabajo
 
-Kickoff: 18:30. Before kickoff only environment preparation is allowed.
+## Hecho
 
-## Phase 0 — Pre-kickoff (done / allowed)
-- Repo, branches (`main`, `dev`), gitignore, architecture proposal.
-- Toolchain verified: Python, uv, SQLite, Node, pnpm, Docker.
-- Official materials present locally; integrity verified, not analysed.
-- Python 3.13 pinned via uv; backend infra (FastAPI, settings, logging,
-  error envelope, health, read-only data layer) with pytest/ruff/mypy.
-- Frontend shell (layout, navigation, UI kit, loading/error/empty states).
-- Makefile (`install`, `dev`, `check`, `build`, `verify-clean`).
+| Fase | Contenido |
+|---|---|
+| 0 · Infraestructura | uv + Python 3.13, FastAPI, configuración, logging, errores, Makefile, frontend base |
+| 1 · Ingesta | Carga de sólo lectura, validación contra el LEEME (18 pass / 0 fail), `docs/DATA.md` |
+| 2 · Motor científico | Valores y sumas, secuencias, color, motivos y grupos repetidos, clustering, similitud, estadística, modelo de referencia, ranking explicable |
+| 3 · Experimentos | E01–E08 reproducibles con manifiesto; refinamiento de p‑valores; `docs/EXPERIMENTS.md` |
+| 4 · API | Endpoints de corpus, registros, comparación, patrones, ranking, experimentos (con trabajos en segundo plano), documentación |
+| 5 · Asistente | Herramientas con evidencia etiquetada, bucle agnóstico, proveedores Anthropic y offline |
+| 6 · Interfaz | Panel, explorador, ficha con 2D/3D, comparador, patrones, ranking, experimentos, asistente, datos, metodología |
 
-## Phase 1 — Kickoff + 1h: understand
-- Read the challenge and rules; write `docs/CHALLENGE.md` with scope and
-  evaluation criteria.
-- Decide frontend depth (React vs Streamlit) according to the challenge.
-- Set `KRYVANTA_DATA_DIR`; add dataset-specific dependencies (pandas/polars).
+## Pendiente / siguiente
 
-## Phase 2 — Data foundation
-- Schema exploration and data dictionary (`docs/DATA.md`).
-- Reproducible ingest into `data/processed/`.
-- Tests for loaders.
+1. **Verificar el modelo de Huánuco** contra la edición de la Visita y la
+   definición oficial; actualizar `models/huanuco.json` y marcar los parámetros
+   como `verified_source`.
+2. **Revisar las condiciones de uso** de la exportación curada fuera del evento;
+   si es necesario, ingerir directamente la publicación pública OKR 2.1.0.
+3. Prueba del asistente con un proveedor LLM real (requiere credenciales) y un
+   conjunto de evaluación de preguntas con respuestas verificables.
+4. Sensibilidad de E02 y del ranking a `max_window`, `min_target` y `mode`.
+5. Estabilidad del clustering (bootstrap por grupos) y alternativas a k fijo.
+6. Intervalos posicionales de color (`colores.inicio_cm/fin_cm`) en la
+   visualización.
 
-## Phase 3 — Core solution
-- Domain logic in `core`, one numbered experiment per idea in `experiments/`.
-- Record every decision and result in `docs/`.
+## Flujo Git
 
-## Phase 4 — API + frontend
-- FastAPI endpoints over `core`; frontend views.
-
-## Phase 5 — Polish and delivery (last 2–3 h)
-- `make reproduce` from clean checkout, README, demo, slides.
-- Freeze: merge `dev` → `main`, tag release.
-
-## Git workflow
-- Work on `dev`, small validated commits, short English messages.
-- Only the owner's Git identity; no AI attribution lines.
-- Push, merge to `main`, tags and deploys only with explicit owner approval.
+- Trabajo en `dev`, commits pequeños validados con `make check`, mensajes breves
+  en inglés, sólo con la identidad del propietario y sin atribuciones de IA.
+- Push, merge a `main`, tags y despliegues sólo con aprobación explícita.

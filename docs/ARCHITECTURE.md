@@ -1,66 +1,63 @@
-# Kryvanta — Architecture proposal (pre-kickoff)
+# Arquitectura
 
-Status: **generic infrastructure implemented** (config, logging, error envelope,
-health check, read-only data access, frontend shell). No challenge-specific logic,
-dataset processing or results exist yet; those start after the official kickoff.
+KRYVANTA es una plataforma de investigación computacional de quipus: un motor
+científico en Python, una API FastAPI, un asistente de IA con proveedor
+intercambiable y una aplicación React.
 
-Implemented: `ingest` → `src/kryvanta/data` (locator + read-only SQLite),
-`api` → `src/kryvanta/api`, `web` → `web/`. Pending after kickoff: `core`,
-`experiments/`, dataset-specific loaders.
-
-## Principles
-
-- The official dataset is **read-only**: never modified, copied into the repo
-  or redistributed. It is referenced by path through an environment variable.
-- Every result must be reproducible from a clean checkout with one command.
-- Small, independent layers so work can proceed in parallel.
-
-## Layers
+## Capas
 
 ```
- official dataset (read-only, outside repo)
-        │  KRYVANTA_DATA_DIR
-        ▼
- ┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
- │  ingest      │──▶│  core        │──▶│  api         │──▶│  web         │
- │ SQLite (ro)  │   │ pure Python  │   │ FastAPI      │   │ Vite + React │
- │ loaders      │   │ domain logic │   │ JSON + docs  │   │ TypeScript   │
- └──────────────┘   └──────────────┘   └──────────────┘   └──────────────┘
-        │                  │
-        ▼                  ▼
- data/processed/      experiments/ + reports/
- (derived, ignored)   (scripts, documented outputs)
+ dataset fuente (SQLite, sólo lectura, fuera de Git)   models/*.json (modelos de referencia)
+        │ KRYVANTA_DATA_DIR                                   │
+        ▼                                                     ▼
+ ┌────────────┐   ┌──────────────────────────┐   ┌────────────────────┐
+ │ ingest     │──▶│ core                     │◀──│ experiments        │
+ │ carga +    │   │ model · values · colors  │   │ registro + runner  │
+ │ validación │   │ sequences · patterns     │   │ E01–E08            │
+ └────────────┘   │ compare · stats          │   └─────────┬──────────┘
+                  │ reference · ranking      │             │ results/ (JSON + manifest)
+                  └────────────┬─────────────┘             │
+                               ▼                           ▼
+                  ┌──────────────────────────────────────────────┐
+                  │ services.Workspace (carga perezosa + caché    │
+                  │ con clave = dataset + parámetros + motor)     │
+                  └───────┬───────────────────────┬──────────────┘
+                          ▼                       ▼
+                  ┌──────────────┐        ┌──────────────────┐
+                  │ api (FastAPI)│◀───────│ assistant         │
+                  │ /api/*       │        │ tools · providers │
+                  └──────┬───────┘        └──────────────────┘
+                         ▼
+                  ┌──────────────┐
+                  │ web (React)  │
+                  └──────────────┘
 ```
 
-- **ingest**: opens the SQLite file with `?mode=ro` / `immutable=1` URIs,
-  exposes typed loaders. Derived tables go to `data/processed/` (gitignored,
-  rebuilt by script).
-- **core**: framework-free functions, unit-tested with pytest.
-- **api**: thin FastAPI layer over `core`.
-- **web**: Vite + React + TypeScript, consuming the API. Fallback if time is
-  short: Streamlit app on top of `core`.
+| Módulo | Responsabilidad |
+|---|---|
+| `ingest/` | Abre el SQLite en modo `ro&immutable`, comprueba el esquema, carga tablas con NULL preservados (`corpus.py`) y valida las garantías documentadas (`validate.py`). |
+| `core/` | Funciones puras sin dependencias de web. Definiciones en `docs/METHODOLOGY.md`. |
+| `experiments/` | Cada experimento declara pregunta, hipótesis, modelo nulo y parámetros. El runner guarda manifiesto y resultado. |
+| `services/workspace.py` | Carga perezosa del corpus, registros y rasgos; caché en disco de artefactos derivados con clave = sha256 del dataset + parámetros + huella del código de `core/` y `models/`. |
+| `assistant/` | Herramientas de sólo lectura con evidencia etiquetada, bucle agnóstico al proveedor y proveedores `anthropic` y `offline`. |
+| `api/` | Rutas: `corpus`, `khipus`, `compare`, `patterns`, `models`, `ranking`, `experiments`, `jobs`, `docs-md`, `assistant`, `health`. Errores con formato uniforme. |
+| `web/` | React 19 + TS + Vite + Tailwind v4. Visualización 2D (SVG) y 3D (three.js, carga diferida). |
 
-## Proposed layout
+## Formatos
 
-```
-kryvanta/
-├── src/kryvanta/{data,core,api}/
-├── tests/
-├── experiments/        # numbered, reproducible scripts
-├── web/                # frontend
-├── data/{raw,processed}/  # gitignored
-├── docs/
-├── pyproject.toml      # managed with uv
-└── Makefile            # setup / test / run / reproduce
-```
+- **Datos originales:** SQLite (no se modifica; abierto como inmutable).
+- **Derivados:** JSON en `results/cache/` y `results/experiments/` (gitignored,
+  regenerables). El manifiesto de cada run fija la procedencia.
+- **Modelos de referencia:** JSON versionado en `models/`, validado con Pydantic.
 
-## Tooling
+## Decisiones
 
-| Area      | Choice                                   |
-|-----------|------------------------------------------|
-| Python    | 3.13 via `uv` (pinned with `.python-version`) |
-| Deps      | `uv` lockfile                            |
-| Data      | stdlib `sqlite3` (ro/immutable); pandas or polars added after kickoff |
-| API       | FastAPI + uvicorn                        |
-| Quality   | ruff, mypy --strict, pytest              |
-| Frontend  | pnpm + Vite + React 19 + TS + Tailwind v4 + react-router; vitest + oxlint |
+- **Polars** para tablas (NULL nativo); **NumPy** para secuencias (NaN = ausente).
+- **Una secuencia por ficha KH**, nunca por unidad QU con varias fichas.
+- **Monte Carlo con semilla explícita** y refinamiento en dos etapas para que los
+  q‑valores tengan resolución.
+- **Proveedor LLM desacoplado:** el bucle de herramientas es propio; cada
+  proveedor sólo traduce turnos. Sin credenciales, el modo offline muestra la
+  evidencia sin redactarla.
+- **Caché basada en contenido:** cambiar un algoritmo invalida los artefactos;
+  nunca se sirve un resultado de código anterior.
