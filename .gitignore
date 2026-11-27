@@ -17,11 +17,11 @@ dist/
 .env.*
 !.env.example
 
-# Data: official dataset is never versioned or redistributed
+# Data: derived outputs are never versioned; the source dataset is versioned
+# below on purpose (private repository, shared with the team)
 data/raw/
 data/processed/
 results/
-quipus_hackathon_*/
 *.csv
 *.sqlite
 *.sqlite3
@@ -32,3 +32,7 @@ quipus_hackathon_*/
 .vscode/
 .idea/
 .DS_Store
+
+# Source dataset (byte-identical copies of the delivered files)
+!quipus_hackathon_sqlite/quipus_hackathon.sqlite
+!quipus_hackathon_csv/quipus_hackathon.csv
