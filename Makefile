@@ -28,7 +28,18 @@ dev: ## Run backend and frontend together (Ctrl+C stops both)
 	./scripts/dev.sh
 
 api: ## Run the API (http://127.0.0.1:8000/api/docs)
-	$(UV) run python -m kryvanta
+	$(UV) run kryvanta serve
+
+## ---- Science ----
+.PHONY: validate experiments experiments-list
+validate: ## Validate the dataset against its documented guarantees
+	$(UV) run kryvanta validate
+
+experiments: ## Run all experiments (E01-E08); results in results/
+	$(UV) run kryvanta experiments run all
+
+experiments-list: ## List experiments
+	$(UV) run kryvanta experiments list
 
 web: ## Run the frontend dev server (http://localhost:5173)
 	cd $(WEB) && $(PNPM) dev
