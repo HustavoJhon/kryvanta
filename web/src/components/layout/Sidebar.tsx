@@ -16,26 +16,37 @@ function Brand() {
 }
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  const sections: { id: 'research' | 'system'; label: string }[] = [
+    { id: 'research', label: 'Investigación' },
+    { id: 'system', label: 'Referencia' },
+  ]
   return (
-    <nav aria-label="Principal" className="flex flex-col gap-0.5">
-      {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={to === '/'}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-              isActive
-                ? 'bg-surface-raised text-accent'
-                : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink',
-            )
-          }
-        >
-          <Icon className="size-4" aria-hidden />
-          {label}
-        </NavLink>
+    <nav aria-label="Principal" className="flex flex-col gap-5">
+      {sections.map((sec) => (
+        <div key={sec.id} className="flex flex-col gap-0.5">
+          <p className="px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-ink-subtle">
+            {sec.label}
+          </p>
+          {NAV_ITEMS.filter((n) => n.section === sec.id).map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              onClick={onNavigate}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+                  isActive
+                    ? 'bg-surface-raised text-accent'
+                    : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink',
+                )
+              }
+            >
+              <Icon className="size-4" aria-hidden />
+              {label}
+            </NavLink>
+          ))}
+        </div>
       ))}
     </nav>
   )
