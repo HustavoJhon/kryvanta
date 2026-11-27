@@ -12,7 +12,8 @@ const TITLES: Record<string, string> = {
 }
 
 export function MethodologyPage() {
-  const { doc = 'METHODOLOGY' } = useParams()
+  const { doc: param } = useParams()
+  const doc = param ?? 'METHODOLOGY'
   const index = useAsync((signal) => api.docsIndex({ signal }))
   const page = useAsync((signal) => api.doc(doc, { signal }), [doc])
   return (
@@ -26,7 +27,7 @@ export function MethodologyPage() {
                 key={d}
                 to={`/metodologia/${d}`}
                 className={({ isActive }) =>
-                  cn('rounded-md px-3 py-1.5 text-sm', isActive || (d === 'METHODOLOGY' && !doc) ? 'bg-surface-raised text-accent' : 'text-ink-muted hover:text-ink')
+                  cn('rounded-md px-3 py-1.5 text-sm', isActive || (d === 'METHODOLOGY' && !param) ? 'bg-surface-raised text-accent' : 'text-ink-muted hover:text-ink')
                 }
               >
                 {TITLES[d] ?? d}

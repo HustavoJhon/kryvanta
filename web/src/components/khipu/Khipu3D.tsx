@@ -46,6 +46,9 @@ export default function Khipu3D({ cords, knots, selected, onSelect }: Props) {
     [cords, width],
   )
 
+  const midY = -(items.reduce((acc, it) => acc + it.len, 0) / Math.max(1, items.length)) / 2
+  const camZ = Math.max(4, width * 0.9)
+
   const colorOf = (code: string | undefined) => {
     const rgb = code ? catalog?.[code]?.rgb : undefined
     return rgb ? new THREE.Color(rgb[0], rgb[1], rgb[2]) : new THREE.Color(UNKNOWN)
@@ -53,7 +56,7 @@ export default function Khipu3D({ cords, knots, selected, onSelect }: Props) {
 
   return (
     <div className="h-[460px] overflow-hidden rounded-md border border-border bg-canvas">
-      <Canvas camera={{ position: [0, -1.2, Math.max(4, width * 0.9)], fov: 45 }} dpr={[1, 2]}>
+      <Canvas camera={{ position: [0, midY, camZ], fov: 45 }} dpr={[1, 2]}>
         <color attach="background" args={['#1d2021']} />
         <ambientLight intensity={0.55} />
         <directionalLight position={[3, 4, 5]} intensity={1.1} />
@@ -97,7 +100,7 @@ export default function Khipu3D({ cords, knots, selected, onSelect }: Props) {
             </group>
           )
         })}
-        <OrbitControls enableDamping makeDefault />
+        <OrbitControls enableDamping makeDefault target={[0, midY, 0]} />
       </Canvas>
     </div>
   )

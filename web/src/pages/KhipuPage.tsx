@@ -1,6 +1,6 @@
 import { GitCompareArrows } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { KhipuStrip, StripLegend, type PositionMode } from '../components/khipu/KhipuStrip'
 import { RecordLink } from '../components/khipu/RecordLink'
 import {
@@ -289,7 +289,10 @@ export function KhipuPage() {
   const { kh = '' } = useParams()
   const detail = useAsync((signal) => api.khipu(kh, { signal }), [kh])
   const knots = useAsync((signal) => api.knots(kh, { signal }), [kh])
-  const [tab, setTab] = useState<Tab>('strip')
+  const [params, setParams] = useSearchParams()
+  const TABS: Tab[] = ['strip', '3d', 'table', 'patterns', 'similar', 'ranking']
+  const tab: Tab = TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'strip'
+  const setTab = (t: Tab) => setParams(t === 'strip' ? {} : { tab: t }, { replace: true })
   const [sel, setSel] = useState<number | null>(null)
   const [spacing, setSpacing] = useState(14)
   const [mode, setMode] = useState<PositionMode>('ordinal')
