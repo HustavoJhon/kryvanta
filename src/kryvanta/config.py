@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     # Directory holding the official dataset. Kept outside Git, never modified.
     data_dir: Path | None = None
+    # Experiment runs and cached derived artifacts (gitignored, reproducible).
+    results_dir: Path = Path("results")
 
     @field_validator("data_dir", mode="before")
     @classmethod

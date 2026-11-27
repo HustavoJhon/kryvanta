@@ -20,6 +20,7 @@ dist/
 # Data: official dataset is never versioned or redistributed
 data/raw/
 data/processed/
+results/
 quipus_hackathon_*/
 *.csv
 *.sqlite
