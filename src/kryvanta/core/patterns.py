@@ -115,7 +115,7 @@ def _group_color_seqs(
     return out
 
 
-def _count_color_repeats(record: KhipuRecord, colors: Sequence[str | None]) -> int:
+def count_color_repeats(record: KhipuRecord, colors: Sequence[str | None]) -> int:
     seqs = _group_color_seqs(record, colors)
     return sum(1 for a, b in combinations(seqs, 2) if a is not None and a == b)
 
@@ -147,12 +147,12 @@ def permute_colors(colors: Sequence[str | None], g: np.random.Generator) -> list
 def group_color_repeat_test(
     record: KhipuRecord, n_resamples: int = 199, seed: int | None = 0
 ) -> NullTest | None:
-    observed = _count_color_repeats(record, record.colors)
+    observed = count_color_repeats(record, record.colors)
     if len(record.groups) < 2:
         return None
 
     def draw(g: np.random.Generator) -> float:
-        return float(_count_color_repeats(record, permute_colors(record.colors, g)))
+        return float(count_color_repeats(record, permute_colors(record.colors, g)))
 
     return null_test(float(observed), monte_carlo(draw, n_resamples, seed), "greater")
 

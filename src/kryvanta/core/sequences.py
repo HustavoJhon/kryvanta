@@ -51,7 +51,7 @@ def ordinal_physical_agreement(record: KhipuRecord) -> PositionAgreement:
     return PositionAgreement(len(pairs), zero_share, rho, violations)
 
 
-def _lag1_log(values: FloatArray) -> float:
+def lag1_log(values: FloatArray) -> float:
     lv = np.log10(values)
     x, y = lv[:-1], lv[1:]
     ok = ~np.isnan(x) & ~np.isnan(y)
@@ -73,14 +73,14 @@ def value_autocorrelation(
     v = record.values
     present = ~np.isnan(v)
     n_pairs = int((present[:-1] & present[1:]).sum()) if v.size > 1 else 0
-    r = _lag1_log(v)
+    r = lag1_log(v)
     if np.isnan(r):
         return Autocorrelation(n_pairs, None, None)
     test = None
     if n_resamples > 0:
 
         def draw(g: np.random.Generator) -> float:
-            val = _lag1_log(permute_values(v, g))
+            val = lag1_log(permute_values(v, g))
             return 0.0 if np.isnan(val) else val
 
         test = null_test(r, monte_carlo(draw, n_resamples, seed), "two-sided")

@@ -11,7 +11,16 @@ from scipy.spatial.distance import pdist, squareform
 
 from kryvanta.core import compare, patterns, sequences
 from kryvanta.core.model import KhipuRecord
-from kryvanta.core.stats import benjamini_hochberg, empirical_p, group_kfold, monte_carlo, null_test
+from kryvanta.core.patterns import count_color_repeats, permute_colors
+from kryvanta.core.sequences import lag1_log
+from kryvanta.core.stats import (
+    adaptive_monte_carlo,
+    benjamini_hochberg,
+    empirical_p,
+    group_kfold,
+    monte_carlo,
+    null_test,
+)
 from kryvanta.core.values import permute_values, sum_cord_mask
 from kryvanta.experiments.registry import Params, Result, experiment
 from kryvanta.ingest.validate import summarize, validate_corpus
@@ -82,6 +91,8 @@ def data_quality(ws: Workspace, params: Params) -> Result:
         "mode": "adjacent",
         "min_targets": 5,
         "alpha": 0.05,
+        "refine_below": 0.02,
+        "refine_resamples": 9999,
     },
     tags=("valores", "estructura"),
 )
@@ -109,9 +120,15 @@ def sum_relations_exp(ws: Workspace, params: Params) -> Result:
             return stat(permute_values(v, g))
 
         null = monte_carlo(draw, b, params["seed"] + i)
-        t = null_test(obs, null, "greater")
         obs_total += int(obs)
-        null_total += null
+        null_total += null  # corpus-level null uses stage-1 draws (equal B per record)
+        t = null_test(obs, null, "greater")
+        refined = False
+        if t.p_value <= params["refine_below"]:
+            ad = adaptive_monte_carlo(
+                obs, draw, 0, params["seed"] + i, "greater", 1.0, params["refine_resamples"]
+            )
+            t, refined = ad.test, ad.refined
         rows.append(
             {
                 "kh": r.kh,
@@ -119,6 +136,8 @@ def sum_relations_exp(ws: Workspace, params: Params) -> Result:
                 "observed": int(obs),
                 "null_mean": t.null_mean,
                 "p_value": t.p_value,
+                "n_resamples": t.n_resamples,
+                "refined": refined,
             }
         )
     fdr = _fdr_rows(rows, params["alpha"])
@@ -151,16 +170,46 @@ def sum_relations_exp(ws: Workspace, params: Params) -> Result:
     question="¿Los valores vecinos se parecen más (o menos) de lo esperable si el orden fuese aleatorio?",
     hypothesis="H1: la correlación lag-1 de log10(valor) difiere de cero.",
     null_model="Permutación de valores dentro del registro; prueba bilateral.",
-    defaults={"n_resamples": 199, "seed": 0, "min_pairs": 10, "alpha": 0.05},
+    defaults={
+        "n_resamples": 199,
+        "seed": 0,
+        "min_pairs": 10,
+        "alpha": 0.05,
+        "refine_below": 0.02,
+        "refine_resamples": 9999,
+    },
     tags=("secuencias",),
 )
 def autocorrelation_exp(ws: Workspace, params: Params) -> Result:
     rows: list[dict[str, Any]] = []
     for i, r in enumerate(ws.records.values()):
-        ac = sequences.value_autocorrelation(r, params["n_resamples"], params["seed"] + i)
-        if ac.r is None or ac.test is None or ac.n_pairs < params["min_pairs"]:
+        ac = sequences.value_autocorrelation(r)
+        if ac.r is None or ac.n_pairs < params["min_pairs"]:
             continue
-        rows.append({"kh": r.kh, "n_pairs": ac.n_pairs, "r": ac.r, "p_value": ac.test.p_value})
+
+        def draw_ac(g: np.random.Generator, v: np.ndarray = r.values) -> float:
+            val = lag1_log(permute_values(v, g))
+            return 0.0 if np.isnan(val) else val
+
+        ad = adaptive_monte_carlo(
+            ac.r,
+            draw_ac,
+            params["n_resamples"],
+            params["seed"] + i,
+            "two-sided",
+            params["refine_below"],
+            params["refine_resamples"],
+        )
+        rows.append(
+            {
+                "kh": r.kh,
+                "n_pairs": ac.n_pairs,
+                "r": ac.r,
+                "p_value": ad.test.p_value,
+                "n_resamples": ad.test.n_resamples,
+                "refined": ad.refined,
+            }
+        )
     fdr = _fdr_rows(rows, params["alpha"])
     sig = [x for x in rows if x["q_value"] < params["alpha"]]
     return {
@@ -185,7 +234,14 @@ def autocorrelation_exp(ws: Workspace, params: Params) -> Result:
     question="¿Se repiten secuencias de color idénticas entre grupos más de lo esperado?",
     hypothesis="H1: el número de pares de grupos con la misma secuencia de color supera al nulo.",
     null_model="Permutación de colores presentes entre cuerdas del registro (fronteras de grupo fijas).",
-    defaults={"n_resamples": 199, "seed": 0, "min_groups": 3, "alpha": 0.05},
+    defaults={
+        "n_resamples": 199,
+        "seed": 0,
+        "min_groups": 3,
+        "alpha": 0.05,
+        "refine_below": 0.02,
+        "refine_resamples": 9999,
+    },
     tags=("color", "estructura"),
 )
 def group_repeats_exp(ws: Workspace, params: Params) -> Result:
@@ -193,8 +249,22 @@ def group_repeats_exp(ws: Workspace, params: Params) -> Result:
     for i, r in enumerate(ws.records.values()):
         if len(r.groups) < params["min_groups"] or r.color_completeness == 0:
             continue
-        t = patterns.group_color_repeat_test(r, params["n_resamples"], params["seed"] + i)
-        if t is None or (t.observed == 0 and t.null_mean == 0):
+        observed = float(count_color_repeats(r, r.colors))
+
+        def draw_rep(g: np.random.Generator, r: KhipuRecord = r) -> float:
+            return float(count_color_repeats(r, permute_colors(r.colors, g)))
+
+        ad = adaptive_monte_carlo(
+            observed,
+            draw_rep,
+            params["n_resamples"],
+            params["seed"] + i,
+            "greater",
+            params["refine_below"],
+            params["refine_resamples"],
+        )
+        t = ad.test
+        if t.observed == 0 and t.null_mean == 0:
             continue
         rows.append(
             {
@@ -203,6 +273,8 @@ def group_repeats_exp(ws: Workspace, params: Params) -> Result:
                 "observed_pairs": int(t.observed),
                 "null_mean": t.null_mean,
                 "p_value": t.p_value,
+                "n_resamples": t.n_resamples,
+                "refined": ad.refined,
             }
         )
     fdr = _fdr_rows(rows, params["alpha"])
@@ -233,7 +305,14 @@ def _eta_squared(logv: np.ndarray, labels: list[str]) -> float:
     question="Dentro de un registro, ¿el color de la cuerda se asocia con la magnitud de su valor?",
     hypothesis="H1: η² de log10(valor) por símbolo de color supera al nulo.",
     null_model="Permutación de los símbolos de color entre cuerdas con valor y color completos.",
-    defaults={"n_resamples": 199, "seed": 0, "min_per_color": 3, "alpha": 0.05},
+    defaults={
+        "n_resamples": 199,
+        "seed": 0,
+        "min_per_color": 3,
+        "alpha": 0.05,
+        "refine_below": 0.02,
+        "refine_resamples": 9999,
+    },
     tags=("color", "valores"),
 )
 def color_value_exp(ws: Workspace, params: Params) -> Result:
@@ -254,15 +333,25 @@ def color_value_exp(ws: Workspace, params: Params) -> Result:
         ) -> float:
             return _eta_squared(logv, [labels[k] for k in g.permutation(len(labels))])
 
-        null = monte_carlo(draw, params["n_resamples"], params["seed"] + i)
+        ad = adaptive_monte_carlo(
+            obs,
+            draw,
+            params["n_resamples"],
+            params["seed"] + i,
+            "greater",
+            params["refine_below"],
+            params["refine_resamples"],
+        )
         rows.append(
             {
                 "kh": r.kh,
                 "n": len(labels),
                 "n_colors": len(set(labels)),
                 "eta2": obs,
-                "null_mean": float(null.mean()),
-                "p_value": empirical_p(obs, null, "greater"),
+                "null_mean": ad.test.null_mean,
+                "p_value": ad.test.p_value,
+                "n_resamples": ad.test.n_resamples,
+                "refined": ad.refined,
             }
         )
     fdr = _fdr_rows(rows, params["alpha"])
@@ -461,7 +550,13 @@ def provenance_exp(ws: Workspace, params: Params) -> Result:
         },
         "conclusion": (
             f"Exactitud con particiones por grupo {obs:.2f} frente a {float(null.mean()):.2f} "
-            f"con etiquetas permutadas (p={empirical_p(obs, null, 'greater'):.3f}); "
-            f"clase mayoritaria {majority:.2f}."
+            f"con etiquetas permutadas (p={empirical_p(obs, null, 'greater'):.3f}). "
+            + (
+                f"Supera a la clase mayoritaria ({majority:.2f})."
+                if obs > majority
+                else f"NO supera a predecir siempre la clase mayoritaria ({majority:.2f}): "
+                "los rasgos contienen algo de señal de procedencia, pero este clasificador "
+                "no es útil para predecirla."
+            )
         ),
     }
