@@ -7,8 +7,9 @@ semilla, sha256 del dataset, versión, commit y huella del motor) y un
 `result.json`. Los resultados no se versionan: se regeneran desde el dataset.
 
 Valores de esta página: exportación 2026‑11‑22 (sha256 `d4bd55e2…`), semilla 0,
-commits `80176cd` (E01–E06, E08, E09) y `dff952c` (E07), árbol limpio. Son
-resúmenes agregados.
+commits `80176cd` (E01–E06, E08, E09) y `c856f8a` (E07), árbol limpio. El
+manifiesto de E07 registra `dff952c`: es el mismo árbol de código antes de
+corregir sólo el texto de un mensaje de commit. Son resúmenes agregados.
 
 > Ningún resultado de esta página constituye un desciframiento. "Significativo"
 > significa "improbable bajo el modelo nulo indicado", no "con significado".
