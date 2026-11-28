@@ -154,12 +154,12 @@ export function RankingPage() {
                   <th className="px-3 py-2 font-medium">Componentes</th>
                   <th className="w-40 px-3 py-2 font-medium">Ajustada</th>
                   <th className="px-3 py-2 text-right font-medium">Cobertura</th>
-                  <th className="px-3 py-2 text-right font-medium">q sumas</th>
+                  <th className="px-3 py-2 text-right font-medium" title="q (BH) de la presencia de valores de los bloques frente al nulo de tamaño; no corrige la especificidad">q valores</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {ranking.data.candidates.map((c) => {
-                  const summ = c.components.find((x) => x.id === 'summation')
+                  const summ = c.components.find((x) => x.id === 'block_values') ?? c.components.find((x) => x.id === 'summation')
                   const isOpen = open === c.kh
                   return (
                     <Fragment key={c.kh}>
