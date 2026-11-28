@@ -132,7 +132,7 @@ export function RankingPage() {
           description={ranking.status === 'success' ? `${ranking.data.total} registros elegibles · ${ranking.data.n_ineligible} excluidos por datos insuficientes` : undefined}
           actions={<EvidenceTag kind="model" />}
         />
-        {ranking.status === 'loading' && <LoadingState label="Calculando ranking (la primera vez puede tardar ~1 min)…" />}
+        {ranking.status === 'loading' && <LoadingState label="Calculando ranking (la primera vez tarda unos minutos; se actualiza solo)…" />}
         {ranking.status === 'error' && <ErrorState error={ranking.error} onRetry={ranking.reload} />}
         {ranking.status === 'success' && (
           <div className="overflow-x-auto">

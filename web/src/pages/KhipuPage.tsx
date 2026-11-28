@@ -210,7 +210,7 @@ function SimilarTab({ kh }: { kh: string }) {
 
 function RankingTab({ kh }: { kh: string }) {
   const r = useAsync((signal) => api.rankingEntry(kh, { signal }), [kh])
-  if (r.status === 'loading') return <LoadingState label="Calculando ranking (la primera vez puede tardar ~1 min)…" />
+  if (r.status === 'loading') return <LoadingState label="Calculando ranking (la primera vez tarda unos minutos; se actualiza solo)…" />
   if (r.status === 'error') return <ErrorState error={r.error} onRetry={r.reload} />
   const c = r.data.candidate
   if (!c)

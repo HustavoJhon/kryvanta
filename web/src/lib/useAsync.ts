@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError } from './api'
 
 export type AsyncState<T> =
   | { status: 'loading'; data?: undefined; error?: undefined }
@@ -29,6 +30,7 @@ export function useAsync<T>(
 
   useEffect(() => {
     const controller = new AbortController()
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
     loaderRef
       .current(controller.signal)
       .then((data) => {
@@ -36,10 +38,19 @@ export function useAsync<T>(
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
+        if (error instanceof ApiError && error.code === 'computing') {
+          // Long server-side computation: stay in "loading" and retry later.
+          const wait = Number(error.details.retry_after_s ?? 10) * 1000
+          retryTimer = setTimeout(() => setNonce((n) => n + 1), Math.min(30_000, Math.max(2_000, wait)))
+          return
+        }
         const err = error instanceof Error ? error : new Error(String(error))
         setSettled({ key, status: 'error', error: err })
       })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      if (retryTimer) clearTimeout(retryTimer)
+    }
   }, [key])
 
   const reload = useCallback(() => setNonce((n) => n + 1), [])
