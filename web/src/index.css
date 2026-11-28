@@ -30,13 +30,14 @@
   --color-border: var(--color-gb-bg2);
   --color-border-strong: var(--color-gb-bg3);
   --color-ink: var(--color-gb-fg);
-  --color-ink-muted: var(--color-gb-fg4);
-  --color-ink-subtle: var(--color-gb-gray);
+  /* Secondary text tuned to WCAG AA (≥ 4.5:1) on every surface. */
+  --color-ink-muted: var(--color-gb-fg3);
+  --color-ink-subtle: #a69782;
   --color-accent: var(--color-gb-yellow);
   --color-info: var(--color-gb-blue);
   --color-success: var(--color-gb-green);
   --color-warning: var(--color-gb-orange);
-  --color-danger: var(--color-gb-red);
+  --color-danger: #fc6d5d; /* gb-red lightened for AA on raised surfaces */
 
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;

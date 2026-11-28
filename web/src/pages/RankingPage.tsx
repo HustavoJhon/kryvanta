@@ -99,7 +99,7 @@ export function RankingPage() {
         <Card>
           <CardHeader title="Expectativas del modelo" description={m.summary} actions={<EvidenceTag kind="model" />} />
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full min-w-[720px] text-xs">
               <thead>
                 <tr className="border-b border-border text-left text-ink-muted">
                   <th className="px-4 py-2 font-medium">Expectativa</th>
