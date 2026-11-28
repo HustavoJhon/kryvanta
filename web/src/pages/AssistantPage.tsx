@@ -32,8 +32,15 @@ function Evidence({ a }: { a: AssistantAnswer }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="mt-2 text-[11px] text-ink-subtle">
+      {a.unsupported_references.length > 0 && (
+        <p className="mb-1 text-warning">
+          Referencias sin respaldo en la evidencia: {a.unsupported_references.join(', ')}
+        </p>
+      )}
       <button type="button" className="hover:text-ink" onClick={() => setOpen(!open)}>
-        {open ? '▾' : '▸'} Evidencia: {a.evidence.length} consultas · {a.provider} ({a.model}) · {a.duration_s}s
+        {open ? '▾' : '▸'} Evidencia: {a.evidence.length} consultas · respondió{' '}
+        <span className="font-mono text-gb-fg3">{a.models_used.length ? a.models_used.join(', ') : 'ningún modelo'}</span>{' '}
+        ({a.provider}) · {a.duration_s}s
         {a.stop !== 'end' && <Badge tone="warning">{a.stop}</Badge>}
       </button>
       {open && (

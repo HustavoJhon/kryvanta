@@ -298,6 +298,8 @@ export interface AssistantAnswer {
   evidence: EvidenceItem[]
   steps: number
   duration_s: number
+  models_used: string[]
+  unsupported_references: string[]
 }
 
 export interface AssistantStatus {
