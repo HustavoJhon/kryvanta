@@ -285,7 +285,11 @@ def score_expectation(
         stat = float(sum(len(m) for m in matches))
         p_value = None
         pool = ctx.pool_excluding(record.partition) if ctx is not None else np.empty(0)
-        if pool.size > 0 and stat > 0:
+        if pool.size > 0 and stat == 0:
+            # P(T >= 0) = 1 exactly. Reporting it keeps every record in the FDR
+            # family; testing only records with matches would be a selection bias.
+            p_value = 1.0
+        elif pool.size > 0:
             n = int((~np.isnan(record.values)).sum())
             targets = [np.array(b.values, dtype=np.float64) for b in blocks]
 

@@ -171,3 +171,15 @@ def test_summation_score_tracks_p_not_z() -> None:
 def test_small_p_values_not_rounded_to_zero() -> None:
     assert _fmt_p(0.0002) == "2.0e-04"
     assert _fmt_p(0.0112) == "0.011"
+
+
+def test_records_without_matches_stay_in_fdr_family() -> None:
+    m = load_model("huanuco")
+    match = rec("KH0001", [800, 700, 1500, 500, 2000])
+    none = rec("KH0002", [11, 12, 13, 14, 15])
+    ctx = ScoringContext.from_records([match, none])
+    s = score_expectation(_exp("block_values"), none, 19, 0, m, ctx)
+    assert s.score == 0 and s.p_value == 1.0
+    res = rank_records([match, none], m, n_resamples=19)
+    qs = [x.q_value for c in res.candidates for x in c.components if x.id == "block_values"]
+    assert len(qs) == 2 and all(q is not None for q in qs)
