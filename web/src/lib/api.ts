@@ -188,6 +188,14 @@ export interface Candidate {
   explanation: string[]
 }
 
+export interface Excluded {
+  kh: string
+  qu: string
+  code: string
+  reason: string
+  source: string
+}
+
 export interface Ranking {
   model_id: string
   model_version: string
@@ -198,6 +206,8 @@ export interface Ranking {
   candidates: Candidate[]
   total: number
   n_ineligible: number
+  excluded: Excluded[]
+  unresolved_exclusions: string[]
 }
 
 export interface ReferenceModel {
@@ -208,6 +218,18 @@ export interface ReferenceModel {
   summary: string
   verification_note: string
   sources: { id: string; citation: string; note: string }[]
+  structure: {
+    blocks: {
+      id: string
+      label: string
+      relations: { operands: number[]; result: number }[]
+      source: string
+      verification: string
+    }[]
+    symmetry: string
+    administrative_reference: { value: number; meaning: string; source: string; verification: string } | null
+  }
+  exclusions: { code: string; reason: string; source: string }[]
   eligibility: { min_cords: number; min_value_completeness: number }
   expectations: {
     id: string

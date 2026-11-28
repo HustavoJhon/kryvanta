@@ -32,6 +32,18 @@ function ComponentBars({ c }: { c: Candidate }) {
   )
 }
 
+const VERIFICATION: Record<string, { label: string; tone: 'success' | 'info' | 'warning' }> = {
+  verified_source: { label: 'confirmado por la fuente', tone: 'success' },
+  verified_concept: { label: 'concepto documentado', tone: 'info' },
+  interpretation: { label: 'interpretación', tone: 'warning' },
+  unverified: { label: 'sin verificar', tone: 'warning' },
+}
+
+function VerificationBadge({ v }: { v: string }) {
+  const meta = VERIFICATION[v] ?? { label: v, tone: 'warning' as const }
+  return <Badge tone={meta.tone}>{meta.label}</Badge>
+}
+
 export function RankingPage() {
   const model = useAsync((signal) => api.models({ signal }))
   const ranking = useAsync((signal) => api.ranking({ limit: 100 }, { signal }))
@@ -44,6 +56,43 @@ export function RankingPage() {
       {ranking.status === 'success' && (
         <Notice title={`Modelo ${ranking.data.model_status} · v${ranking.data.model_version}`}>
           {ranking.data.disclaimer} {m?.verification_note}
+        </Notice>
+      )}
+      {m && m.structure.blocks.length > 0 && (
+        <Card>
+          <CardHeader title="Estructura de referencia" description="Bloques aritméticos de la fuente; se evalúan por separado, sin forzar simetría." actions={<EvidenceTag kind="model" />} />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            {m.structure.blocks.map((b) => (
+              <div key={b.id} className="rounded-md border border-border p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-ink">{b.label}</p>
+                  <VerificationBadge v={b.verification} />
+                </div>
+                <ul className="space-y-0.5 font-mono text-xs text-gb-fg2">
+                  {b.relations.map((r) => (
+                    <li key={r.result}>{r.operands.join(' + ')} = {r.result}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {m.structure.administrative_reference && (
+              <p className="text-xs text-ink-muted md:col-span-2">
+                <span className="font-mono text-ink">{m.structure.administrative_reference.value}</span>:{' '}
+                {m.structure.administrative_reference.meaning}
+              </p>
+            )}
+          </CardBody>
+        </Card>
+      )}
+      {ranking.status === 'success' && (ranking.data.excluded.length > 0 || ranking.data.unresolved_exclusions.length > 0) && (
+        <Notice tone="info" title="Exclusiones del modelo">
+          {ranking.data.excluded.map((x) => `${x.qu}/${x.kh}: ${x.reason}`).join(' · ')}
+          {ranking.data.unresolved_exclusions.length > 0 && (
+            <>
+              {' '}No encontradas en el dataset (revisar el código):{' '}
+              <span className="font-mono">{ranking.data.unresolved_exclusions.join(', ')}</span>.
+            </>
+          )}
         </Notice>
       )}
       {m && (
@@ -68,9 +117,7 @@ export function RankingPage() {
                     <td className="px-4 py-2 text-ink-muted">{e.rationale}</td>
                     <td className="px-4 py-2 font-mono text-ink-subtle">{e.source}</td>
                     <td className="px-4 py-2">
-                      <Badge tone={e.verification === 'unverified' ? 'warning' : 'success'}>
-                        {e.verification === 'unverified' ? 'sin verificar' : 'concepto documentado'}
-                      </Badge>
+                      <VerificationBadge v={e.verification} />
                     </td>
                   </tr>
                 ))}
