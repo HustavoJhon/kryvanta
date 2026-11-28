@@ -21,6 +21,7 @@ Multiple testing: Benjamini-Hochberg q-values.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -248,6 +249,18 @@ def benjamini_hochberg(p_values: Sequence[float]) -> list[float]:
     ranked = np.minimum.accumulate(ranked[::-1])[::-1]
     q[order] = np.minimum(ranked, 1.0)
     return q.tolist()
+
+
+def benjamini_yekutieli(p_values: Sequence[float]) -> list[float]:
+    """BY-adjusted q-values: valid under arbitrary dependence between tests.
+
+    ``q_BY = min(1, q_BH * c_m)`` with ``c_m = Σ_{i=1..m} 1/i``. Used as a
+    robustness check when tests may be dependent (e.g. several KH records of
+    one unit).
+    """
+    p = [x for x in p_values if not math.isnan(x)]
+    c_m = sum(1 / i for i in range(1, len(p) + 1)) if p else 1.0
+    return [min(1.0, q * c_m) if not math.isnan(q) else q for q in benjamini_hochberg(p_values)]
 
 
 def group_kfold(

@@ -82,3 +82,35 @@ def test_adaptive_refines_only_promising() -> None:
     assert strong.test.p_value == pytest.approx(1 / 2000)
     weak = stats.adaptive_monte_carlo(0.0, draw, 99, 0, refine_resamples=1999)
     assert not weak.refined and weak.test.n_resamples == 99
+
+
+def test_benjamini_yekutieli_is_more_conservative() -> None:
+    ps = [0.001, 0.01, 0.02, 0.04, 0.3]
+    bh = stats.benjamini_hochberg(ps)
+    by = stats.benjamini_yekutieli(ps)
+    c = sum(1 / i for i in range(1, 6))
+    assert by[0] == pytest.approx(min(1, bh[0] * c))
+    assert all(b >= a for a, b in zip(bh, by, strict=True))
+
+
+def test_two_stage_p_values_are_valid_under_null() -> None:
+    """Simulated H0: the reported two-stage p must satisfy P(p <= a) <= a."""
+    g = np.random.default_rng(11)
+    n_tests = 3000
+    reported = []
+    for i in range(n_tests):
+        observed = float(g.normal())  # statistic drawn from the null itself
+
+        def draw(gen: np.random.Generator) -> float:
+            return float(gen.normal())
+
+        reported.append(
+            stats.adaptive_monte_carlo(
+                observed, draw, 99, seed=i, refine_below=0.05, refine_resamples=999
+            ).test.p_value
+        )
+    arr = np.array(reported)
+    for alpha in (0.01, 0.05, 0.1):
+        # Binomial tolerance: 3 standard errors above alpha.
+        tol = 3 * np.sqrt(alpha * (1 - alpha) / n_tests)
+        assert (arr <= alpha).mean() <= alpha + tol
