@@ -81,3 +81,23 @@ def test_parse_overrides() -> None:
         "mode": "anywhere",
         "x": [1, 2],
     }
+
+
+def test_decoy_blocks_keep_shape_and_avoid_official_values() -> None:
+    import numpy as np
+
+    from kryvanta.core.reference import load_model
+    from kryvanta.experiments.definitions import decoy_blocks
+
+    blocks = load_model("huanuco").structure.blocks
+    official = {v for b in blocks for v in b.values}
+    g = np.random.default_rng(0)
+    for _ in range(50):
+        est, loc = decoy_blocks(blocks, g, official)
+        a, b, ab, d, total = est
+        assert a + b == ab and ab + d == total
+        assert loc[0] == a  # shared operand (800) stays shared
+        assert loc[3] == d  # shared addend (500) stays shared
+        assert loc[0] + loc[1] == loc[2] and loc[2] + loc[3] == loc[4]
+        assert not ({a, b, d, loc[1]} & official)
+        assert d % 100 == 0 and loc[1] % 10 == 0
