@@ -171,13 +171,9 @@ def rank_records(
     ineligible: list[Ineligible] = []
     excluded: list[Excluded] = []
     ctx = ScoringContext.from_records(records)
-    by_code = {x.code.upper(): x for x in model.exclusions}
     matched_codes: set[str] = set()
     for record in records:
-        hit = next(
-            (by_code[c] for c in (record.qu.upper(), record.kh.upper()) if c in by_code),
-            None,
-        )
+        hit = next((x for x in model.exclusions if x.matches(record)), None)
         if hit is not None:
             matched_codes.add(hit.code.upper())
             excluded.append(

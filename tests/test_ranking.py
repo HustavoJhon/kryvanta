@@ -185,3 +185,17 @@ def test_records_without_matches_stay_in_fdr_family() -> None:
     res = rank_records([match, none], m, n_resamples=19)
     qs = [x.q_value for c in res.candidates for x in c.components if x.id == "block_values"]
     assert len(qs) == 2 and all(q is not None for q in qs)
+
+
+def test_exclusion_schemes_do_not_cross_nomenclatures() -> None:
+    from kryvanta.core.reference import Exclusion
+
+    base = make_record([1, 2, 3])
+    # Curated unit QU0574 whose investigator alias is the Quave code QU001.
+    r = KhipuRecord("KH0589", "QU0574", "KH0589", "QU001;X9", None, None, "okr", base.cords)
+    assert Exclusion(code="QU001", reason="x", source="s", scheme="alias").matches(r)
+    assert not Exclusion(code="QU001", reason="x", source="s", scheme="unit").matches(r)
+    assert Exclusion(code="QU0574", reason="x", source="s", scheme="unit").matches(r)
+    assert not Exclusion(code="QU0574", reason="x", source="s", scheme="alias").matches(r)
+    assert Exclusion(code="kh0589", reason="x", source="s", scheme="kh").matches(r)
+    assert not Exclusion(code="QU10001", reason="x", source="s").matches(r)

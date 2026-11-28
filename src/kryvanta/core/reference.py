@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from itertools import product
 from pathlib import Path
@@ -116,6 +117,19 @@ class Exclusion(BaseModel):
     code: str
     reason: str
     source: str
+    # Which identifier scheme ``code`` belongs to (docs/NOMENCLATURE.md):
+    # unit = curated QU####, kh = OKR KH####, alias = investigator alias, any = all.
+    scheme: Literal["unit", "kh", "alias", "any"] = "any"
+
+    def matches(self, record: KhipuRecord) -> bool:
+        code = self.code.strip().upper()
+        aliases = {t.strip().upper() for t in re.split(r"[;,/]", record.alias or "") if t.strip()}
+        hits = {
+            "unit": code == record.qu.upper(),
+            "kh": code == record.kh.upper(),
+            "alias": code in aliases,
+        }
+        return any(hits.values()) if self.scheme == "any" else hits[self.scheme]
 
 
 class Expectation(BaseModel):
