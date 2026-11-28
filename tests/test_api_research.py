@@ -122,3 +122,16 @@ def test_large_responses_are_gzipped(client: TestClient) -> None:
     r = client.get("/api/features", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200
     assert r.headers.get("content-encoding") == "gzip"
+
+
+def test_endpoints_are_mutually_consistent(client: TestClient) -> None:
+    summary = client.get("/api/corpus/summary").json()
+    listing = client.get("/api/khipus", params={"limit": 1000}).json()
+    assert listing["total"] == summary["counts"]["kh_records"]
+    assert sum(r["n_cords"] for r in listing["items"]) == summary["counts"]["cords"]
+    for item in listing["items"]:
+        detail = client.get(f"/api/khipus/{item['kh']}").json()
+        assert len(detail["cords"]) == item["n_cords"]
+        assert detail["meta"]["value_completeness"] == item["value_completeness"]
+        present = sum(c["value"] is not None for c in detail["cords"])
+        assert present / len(detail["cords"]) == item["value_completeness"]
