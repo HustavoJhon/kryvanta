@@ -47,7 +47,7 @@ def test_get_khipu_labels_evidence(ws: Workspace) -> None:
 
 def test_offline_provider_routes_and_shows_evidence(ws: Workspace) -> None:
     ans = ask(ws, OfflineProvider(), "¿Qué datos hay de KH0001?")
-    assert ans.stop == "end"
+    assert ans.stop == "end" and ans.models_used == ["reglas-deterministas"]
     assert ans.evidence[0].tool == "get_khipu"
     assert "Datos observados" in ans.answer
     cmp_ = ask(ws, OfflineProvider(), "Compara KH0001 y KH0002")
@@ -71,17 +71,20 @@ class FakeMessages:
         return self.script.pop(0)
 
 
-def _resp(content: list[SimpleNamespace], stop: str) -> SimpleNamespace:
+def _resp(
+    content: list[SimpleNamespace], stop: str, model: str = "claude-opus-5-5"
+) -> SimpleNamespace:
     return SimpleNamespace(
         content=content,
         stop_reason=stop,
+        model=model,
         usage=SimpleNamespace(input_tokens=10, output_tokens=5),
     )
 
 
 def _fake_provider(script: list[SimpleNamespace]) -> tuple[AnthropicProvider, FakeMessages]:
     msgs = FakeMessages(script)
-    client = SimpleNamespace(beta=SimpleNamespace(messages=msgs))
+    client = SimpleNamespace(messages=msgs)
     return AnthropicProvider(_client=client), msgs
 
 
@@ -100,18 +103,75 @@ def test_anthropic_loop_executes_tools_and_preserves_content(ws: Workspace) -> N
     first, second = msgs.calls
     assert first["model"] == "claude-opus-5-5"
     assert first["system"] == SYSTEM_PROMPT
-    assert first["fallbacks"] == "default"
+    assert "fallbacks" not in first and "betas" not in first  # no silent model fallback
     assert "thinking" not in first  # adaptive thinking by omission on Opus 5.5
     # assistant content (with thinking block) is passed back unchanged
     assert second["messages"][1] == {"role": "assistant", "content": [thinking, tool_use]}
     results = second["messages"][2]["content"]
     assert results[0]["tool_use_id"] == "tu1" and results[0]["is_error"] is False
     assert ans.usage == {"input_tokens": 20, "output_tokens": 10}
+    assert ans.models_used == ["claude-opus-5-5"]
 
 
-def test_anthropic_refusal_and_max_steps(ws: Workspace) -> None:
-    provider, _ = _fake_provider([_resp([], "refusal")])
-    assert ask(ws, provider, "x").stop == "refusal"
+def test_anthropic_refusal_shows_no_partial_text(ws: Workspace) -> None:
+    partial = _block(type="text", text="Según mis datos, KH9999 es el censo de Huánuco")
+    provider, msgs = _fake_provider([_resp([partial], "refusal")])
+    ans = ask(ws, provider, "x")
+    assert ans.stop == "refusal"
+    assert "KH9999" not in ans.answer and "declinó" in ans.answer
+    assert len(msgs.calls) == 1  # no retry with another model
+
+
+def test_anthropic_empty_response(ws: Workspace) -> None:
+    provider, _ = _fake_provider([_resp([_block(type="text", text="  ")], "end_turn")])
+    ans = ask(ws, provider, "x")
+    assert ans.stop == "empty" and "vacía" in ans.answer
+
+
+def test_missing_credentials_reported(ws: Workspace) -> None:
+    class NoCreds(AnthropicProvider):
+        @property
+        def client(self) -> Any:
+            raise RuntimeError("no credentials")
+
+    ans = ask(ws, NoCreds(), "x")
+    assert ans.stop == "error" and "credenciales" in ans.answer
+    assert ans.evidence == []
+
+
+@pytest.mark.parametrize("kind", ["auth", "rate", "connection", "server"])
+def test_api_errors_are_reported(ws: Workspace, kind: str) -> None:
+    import anthropic
+    import httpx2
+
+    req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+
+    def raise_(**_: Any) -> None:
+        if kind == "connection":
+            raise anthropic.APIConnectionError(request=req)
+        status = {"auth": 401, "rate": 429, "server": 500}[kind]
+        cls = {
+            "auth": anthropic.AuthenticationError,
+            "rate": anthropic.RateLimitError,
+            "server": anthropic.InternalServerError,
+        }[kind]
+        raise cls("boom", response=httpx2.Response(status, request=req), body=None)
+
+    client = SimpleNamespace(messages=SimpleNamespace(create=raise_))
+    ans = ask(ws, AnthropicProvider(_client=client), "x")
+    assert ans.stop == "error" and ans.answer and ans.evidence == []
+
+
+def test_unsupported_references_are_flagged(ws: Workspace) -> None:
+    tool_use = _block(type="tool_use", id="tu1", name="get_khipu", input={"kh": "KH0001"})
+    final = _block(type="text", text="KH0001 tiene 6 cuerdas; KH0777 es parecido.")
+    provider, _ = _fake_provider([_resp([tool_use], "tool_use"), _resp([final], "end_turn")])
+    ans = ask(ws, provider, "x")
+    assert ans.unsupported_references == ["KH0777"]
+    assert "no respaldados" in ans.answer
+
+
+def test_anthropic_max_steps(ws: Workspace) -> None:
     loop = [
         _resp([_block(type="tool_use", id=f"t{i}", name="corpus_summary", input={})], "tool_use")
         for i in range(3)
