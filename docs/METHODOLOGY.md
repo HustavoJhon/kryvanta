@@ -107,62 +107,119 @@ rasgos y calcula la similitud completa sobre ellos.
 
 - **p‑valor de Monte Carlo:** `p = (1 + #{T_b ≥ T_obs}) / (B + 1)` (unilateral;
   bilateral = 2·mín de colas, acotado a 1).
-- **Modelos nulos:**
-  - valores: permutación de los valores presentes dentro del registro, con las
-    posiciones ausentes fijas (conserva multiconjunto y patrón de huecos);
-  - colores: permutación de los colores presentes, fronteras de grupo fijas;
-  - etiquetas: permutación de etiquetas (clasificación).
-- **Monte Carlo adaptativo en dos etapas:** con B remuestreos el p mínimo es
-  `1/(B+1)` (0.005 con B = 199), que **nunca** supera BH con cientos de tests.
-  Los tests con `p ≤ 0.02` en la etapa 1 se repiten con 9 999 remuestreos
-  nuevos (semilla independiente) y se informa ese p.
-- **Comparaciones múltiples:** Benjamini–Hochberg (q‑valores) entre registros.
+- **Modelos nulos** (cada experimento declara el suyo; ver §6.3).
+- **Comparaciones múltiples:** Benjamini–Hochberg (BH) dentro de cada
+  experimento; además Benjamini–Yekutieli (BY), válido bajo **cualquier**
+  dependencia entre tests, como control de robustez. La familia de tests se fija
+  *antes* de ver los resultados: los registros sin coincidencias se incluyen con
+  p = 1 en lugar de descartarse (descartarlos sería selección por resultado).
 - **Tamaño del efecto:** `z = (T_obs − media_nula) / sd_nula` (sólo informativo).
 - **Bootstrap:** intervalos percentiles; *bootstrap por grupos* (remuestrea
   particiones completas).
 - **Particiones sin fuga:** `group_kfold` asigna cada `grupo_particion` entero a
-  un pliegue; `assert_no_group_leak` lo verifica. `grupo_particion` ↔ unidad QU
-  es 1:1 (comprobado en la validación).
+  un pliegue; `assert_no_group_leak` lo verifica. Toda transformación ajustada a
+  datos (p. ej. la estandarización) se ajusta sólo con el pliegue de
+  entrenamiento.
+
+### 6.1 Monte Carlo adaptativo en dos etapas
+
+Con B remuestreos el p mínimo es `1/(B+1)` (0.005 con B = 199): con cientos de
+tests, BH nunca podría declarar nada. Los tests con `p₁ ≤ c` (c = 0.02) se
+repiten con remuestreos **nuevos e independientes** (B₂ = 9 999) y se informa
+`p₂`; el resto conserva `p₁`.
+
+**Validez.** Bajo H₀, para `α < c`: `P(p ≤ α) = P(p₁ ≤ c, p₂ ≤ α) ≤ P(p₂ ≤ α) ≤ α`.
+Para `α ≥ c`: `P(p ≤ α) ≤ P(p₁ ≤ c) + P(c < p₁ ≤ α) = P(p₁ ≤ α) ≤ α`. El
+procedimiento es por tanto conservador (super‑uniforme) para todo α; no
+introduce sesgo hacia la significación. Se comprueba además por simulación
+(`tests/test_stats.py`) y sobre los datos reales con H₀ impuesta (E09).
+
+### 6.2 Dependencia entre registros
+
+Las unidades QU con varias fichas KH (5 particiones) pueden producir tests
+dependientes. BH es válido bajo independencia o dependencia positiva (PRDS);
+BY lo es bajo dependencia arbitraria y se informa siempre junto a BH. Los nulos
+de remuestreo del corpus (modelo de Huánuco) excluyen la propia unidad.
+
+### 6.3 Nulos por experimento
+
+| Exp. | Estadístico | Nulo | Qué controla |
+|---|---|---|---|
+| E02 | nº de cuerdas suma adyacentes | permutación de valores dentro del registro, huecos fijos | orden de los valores |
+| E03 | correlación lag‑1 de log10 v | ídem, bilateral | orden de los valores |
+| E04 | pares de grupos **multicolores** con la misma secuencia | permutación **dentro de cada grupo** | orden dentro de grupos, dada su composición |
+| E05 | η² de log10 v por color | permutación **restringida a cada grupo** (también se informa el nulo global) | estructura por grupos |
+| E06 | silueta | rasgos barajados columna a columna y reagrupados | estructura conjunta de los rasgos |
+| E07 | valores de los bloques presentes | registros simulados con valores de **otras** unidades; estructuras señuelo | tamaño del registro; especificidad |
+| E08 | exactitud equilibrada (CV por grupos) | etiquetas permutadas **por unidad** | fuga entre fichas de una unidad |
+| E09 | p‑valores de E02 con H₀ impuesta | — | calibración y estabilidad frente a la semilla |
+
+Cambios respecto a la primera versión (auditoría 2026‑11‑28): E04 usaba una
+permutación global de colores que rompía las bandas de color y contaba grupos
+monocromos como repeticiones (nulo demasiado liberal); E05 no controlaba la
+organización por grupos; E06 comparaba con etiquetas permutadas (nulo trivial);
+E08 estandarizaba con todos los datos y permutaba etiquetas sin respetar las
+unidades.
 
 ## 7. Modelo de referencia y ranking (`core/reference.py`, `core/ranking.py`)
 
-Un modelo (`models/<id>.json`) lista **expectativas** medibles, cada una con
-puntuación en [0, 1], peso, justificación, fuente y estado de verificación
-(`verified_concept`, `verified_source`, `unverified`).
+Un modelo (`models/<id>.json`) declara:
+
+- **estructura**: bloques aritméticos de la fuente (relaciones `operandos → resultado`,
+  verificadas al cargar);
+- **exclusiones**: registros que nunca se puntúan (con motivo y fuente). Un
+  código que no existe en el dataset se informa como *no resuelto*;
+- **expectativas**: rasgo medible, puntuación en [0, 1], peso, justificación,
+  fuente y estado: `verified_source` (lo dice la fuente), `verified_concept`
+  (literatura general), `interpretation` (operacionalización de este proyecto),
+  `unverified`.
 
 | Tipo | Puntuación |
 |---|---|
-| `max_decimal_place` | `max(0, 1 − |m − objetivo| / (tolerancia + 1))` |
-| `log_total_near` | `exp(−(|log10 T − log10 objetivo| / tol)²)` |
-| `group_count_near` | `exp(−((n − objetivo) / escala)²)` |
+| `block_values` | media por bloque de la proporción de valores del bloque presentes; p de Monte Carlo frente a registros simulados del mismo nº de valores, muestreados de las **otras** unidades |
+| `block_relations` | proporción de relaciones con sus tres valores presentes **y** sus cuerdas en un mismo grupo validado o a < `window` cuerdas |
 | `share_multiple_of_10` | proporción de valores ≥ 10 múltiplos de 10 |
 | `sum_cords_vs_null` | `clip(log10 p / log10(1/(B+1)), 0, 1)` |
 
-La puntuación de sumas se basa en **p**, no en z: con nulos discretos y
-escasos (media 0.07) una sola coincidencia da z > 3 con p no significativo.
-
 **Ranking:** `score = Σ w_k s_k / Σ w_k` sobre expectativas computables;
-`coverage = Σ w_k computables / Σ w`; `adjusted = score × coverage` (penaliza la
-falta de evidencia). q‑valores BH entre registros para los componentes con p.
+`coverage = Σ w_k computables / Σ w`; `adjusted = score × coverage`. q‑valores
+BH entre registros para los componentes con p.
 
-### Modelo de Huánuco (provisional)
+### Modelo de Huánuco (v0.2.0)
 
-Expectativas de un registro administrativo decimal inca del tipo descrito en las
-visitas de Huánuco: magnitudes del orden de miles, total del orden de 4 000
-unidades domésticas, ~4 bloques de primer nivel, cifras redondas y jerarquía de
-sumas. **Los parámetros numéricos específicos de Huánuco están marcados como sin
-verificar** y deben contrastarse con la edición de la fuente antes de
-interpretar el ranking. El ranking mide compatibilidad estructural; no
-identifica ni descifra ningún quipu.
+| Elemento | Contenido | Estado |
+|---|---|---|
+| Servicios estatales | (800 + 700) + 500 = 2000 | **Confirmado** (bases oficiales) |
+| Servicios locales | (800 + 580) + 500 = 1880 | **Confirmado** (bases oficiales) |
+| 4000 | cuatro waranqas, referencia administrativa; **no** son 4000 unidades domésticas ni un total que deba aparecer en las cuerdas; no puntúa | **Confirmado** |
+| Simetría entre bloques | no se exige (cada bloque se evalúa por separado) | **Confirmado** |
+| QU10001 | reproducción moderna, excluida | Confirmado como regla; **el código no existe en esta exportación** (QU0001–QU0600): pendiente de aclarar a qué ficha corresponde |
+| Proximidad de las cuerdas de una relación (mismo grupo o ventana de 12) | — | Interpretación |
+| Pesos (0.5 / 0.3 / 0.1 / 0.1) | — | Interpretación |
+| Cifras redondas, sumas adyacentes genéricas | — | Interpretación (débiles, no específicas de Huánuco) |
+
+**Rechazado de la v0.1:** "total ≈ 4000 unidades domésticas", "≈ 4 grupos" y
+"magnitud del orden de miles", que derivaban de leer 4000 como un recuento.
+
+**Controles de especificidad (E07):** 200 estructuras señuelo con la misma
+aritmética, el mismo redondeo de cada operando (múltiplos de 10 o de 100),
+operandos compartidos entre bloques (800 y 500) y ningún valor oficial. Si un
+registro contiene los valores señuelo tan a menudo como los oficiales, la
+coincidencia no es específica de Huánuco.
 
 ## 8. Asistente de investigación (`assistant/`)
 
 - Bucle de herramientas independiente del proveedor; cada proveedor conserva su
-  transcripción nativa (p. ej., los bloques de razonamiento de Claude se
-  devuelven sin cambios).
+  transcripción nativa (los bloques de razonamiento de Claude se devuelven sin
+  cambios).
+- **Sin fallback de modelo:** si Claude declina responder, la respuesta lo dice y
+  no se regenera con otro modelo. Cada respuesta registra los modelos que
+  realmente respondieron (`models_used`).
+- Ante rechazo, error o respuesta vacía no se muestra texto parcial del modelo.
 - Las herramientas sólo leen datos y resultados del sistema y etiquetan su salida
   como `observed`, `derived`, `statistical`, `model` y `caveats`.
-- El prompt de sistema exige separar datos, resultados, inferencia y
-  especulación, y prohíbe conocimiento externo sobre quipus concretos.
-- Proveedores: `anthropic` (Claude Opus 5.5) y `offline` (sin LLM: muestra la
-  evidencia sin redactarla). La respuesta incluye la traza completa de evidencia.
+- **Referencias no respaldadas:** todo código KH citado en la respuesta que no
+  aparezca en la evidencia consultada se marca explícitamente.
+- Proveedores: `anthropic` (Claude Opus 5.5, configurable) y `offline` (sin LLM:
+  muestra la evidencia sin redactarla). Sin credenciales, el error se informa y
+  no se inventa una respuesta.
