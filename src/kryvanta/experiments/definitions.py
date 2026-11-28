@@ -644,6 +644,14 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
                 ),
             }
         )
+    # Max-statistic correction: the top record was selected among all records, so
+    # compare the best record under the official blocks with the best record
+    # under each decoy structure (same records, same selection).
+    official_max = max((_block_share(official, present[kh]) for kh in present), default=0.0)
+    decoy_max = np.array(
+        [max((_block_share(d, present[kh]) for kh in present), default=0.0) for d in decoys]
+    )
+    max_p = float((1 + (decoy_max >= official_max - 1e-12).sum()) / (len(decoys) + 1))
     k_min = 3
     true_hits = sum(
         1 for kh in present if any(sum(v in present[kh] for v in b) >= k_min for b in official)
@@ -715,8 +723,9 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
             f"{true_hits} registros tienen ≥{k_min} valores de un bloque, frente a {decoy_hits.mean():.1f} "
             f"de media con estructuras señuelo. "
             + (
-                f"Primer puesto: {top.kh} (especificidad frente a señuelos p = {spec_rows[0]['specificity_p']:.3f}). "
-                if top and spec_rows
+                f"Primer puesto: {top.kh}. Corregido por haberlo elegido entre {len(present)} registros "
+                f"(estadístico máximo frente a señuelos), p = {max_p:.3f}. "
+                if top
                 else ""
             )
             + (
