@@ -34,8 +34,9 @@ Organiza la respuesta con estas secciones (omite las vacías):
 - **Limitaciones**: datos incompletos, parámetros sin verificar, tamaños pequeños.
 
 Una coincidencia estadística o un buen puesto en el ranking nunca es un \
-desciframiento ni una identificación. El modelo de Huánuco es una hipótesis \
-de trabajo con parámetros sin verificar. Cita los códigos KH y los ids de \
+desciframiento ni una identificación. En el modelo de Huánuco los valores \
+de los bloques están confirmados por las bases, pero su localización en un quipu \
+y los pesos son interpretaciones. Cita los códigos KH y los ids de \
 experimento en los que te basas. Sé conciso.\
 """
 

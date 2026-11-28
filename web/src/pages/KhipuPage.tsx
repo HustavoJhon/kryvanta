@@ -223,8 +223,8 @@ function RankingTab({ kh }: { kh: string }) {
   return (
     <div className="space-y-4">
       <Notice title="Hipótesis, no identificación">
-        Puesto {c.rank} de {r.data.total}. La puntuación mide compatibilidad estructural con un modelo hipotético con
-        parámetros sin verificar.
+        Puesto {c.rank} de {r.data.total}. La puntuación mide la presencia de la estructura de bloques confirmada por las
+        bases, con partes interpretativas (proximidad, pesos).
       </Notice>
       <Card>
         <CardHeader title="Por qué ocupa este puesto" actions={<EvidenceTag kind="model" />} />

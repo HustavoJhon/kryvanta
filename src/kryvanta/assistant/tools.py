@@ -240,7 +240,7 @@ def get_ranking(ws: Workspace, a: RankingArgs) -> dict[str, Any]:
         },
         "caveats": [
             DISCLAIMER,
-            "Varios parámetros del modelo están sin verificar contra la fuente.",
+            "Valores de los bloques: bases oficiales. Proximidad y pesos: interpretación.",
         ],
     }
 
