@@ -8,6 +8,7 @@ so the UI can show exactly what the answer was based on.
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -51,16 +52,29 @@ class EvidenceItem:
 class AssistantAnswer:
     answer: str
     provider: str
-    model: str
+    model: str  # configured model
     stop: str
     detail: str | None
     evidence: list[EvidenceItem] = field(default_factory=list)
     steps: int = 0
     duration_s: float = 0.0
     usage: dict[str, int] = field(default_factory=dict)
+    models_used: list[str] = field(default_factory=list)  # models that actually answered
+    unsupported_references: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+_KH_REF = re.compile(r"\bKH\d{4}\b")
+NO_TEXT_STOPS = {"refusal", "error", "empty"}
+
+
+def unsupported_references(answer: str, evidence: list[EvidenceItem]) -> list[str]:
+    """KH codes cited in the answer that never appear in the tool evidence."""
+    blob = json.dumps([(e.arguments, e.result) for e in evidence], ensure_ascii=False)
+    seen = set(_KH_REF.findall(blob))
+    return sorted({k for k in _KH_REF.findall(answer) if k not in seen})
 
 
 def ask(
@@ -84,15 +98,30 @@ def ask(
     evidence: list[EvidenceItem] = []
     usage: dict[str, int] = {}
     texts: list[str] = []
+    models: list[str] = []
     for step_n in range(1, max_steps + 1):
         step = session.step()
         for k, v in step.usage.items():
             usage[k] = usage.get(k, 0) + v
+        if step.model and step.model not in models:
+            models.append(step.model)
         if step.text:
             texts.append(step.text)
         if step.stop != "tool_calls":
+            # On refusal, error or empty output never surface partial model text.
+            text = (
+                (step.detail or "")
+                if step.stop in NO_TEXT_STOPS
+                else (texts[-1] if texts else (step.detail or ""))
+            )
+            unsupported = unsupported_references(text, evidence)
+            if unsupported:
+                text += (
+                    "\n\n> **Aviso:** la respuesta menciona registros que no aparecen en la "
+                    f"evidencia consultada: {', '.join(unsupported)}. Trátalos como no respaldados."
+                )
             return AssistantAnswer(
-                answer=texts[-1] if texts else (step.detail or ""),
+                answer=text,
                 provider=provider.name,
                 model=provider.model,
                 stop=step.stop,
@@ -101,6 +130,8 @@ def ask(
                 steps=step_n,
                 duration_s=round(time.perf_counter() - t0, 2),
                 usage=usage,
+                models_used=models,
+                unsupported_references=unsupported,
             )
         results = []
         for call in step.tool_calls:
@@ -118,4 +149,5 @@ def ask(
         steps=max_steps,
         duration_s=round(time.perf_counter() - t0, 2),
         usage=usage,
+        models_used=models,
     )
