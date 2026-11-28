@@ -22,7 +22,12 @@ from collections.abc import Iterable
 from pydantic import BaseModel
 
 from kryvanta.core.model import KhipuRecord
-from kryvanta.core.reference import ExpectationScore, ReferenceModel, score_expectation
+from kryvanta.core.reference import (
+    ExpectationScore,
+    ReferenceModel,
+    ScoringContext,
+    score_expectation,
+)
 from kryvanta.core.stats import benjamini_hochberg
 
 DISCLAIMER = (
@@ -64,6 +69,14 @@ class Ineligible(BaseModel):
     reasons: list[str]
 
 
+class Excluded(BaseModel):
+    kh: str
+    qu: str
+    code: str
+    reason: str
+    source: str
+
+
 class RankingResult(BaseModel):
     model_id: str
     model_version: str
@@ -73,6 +86,8 @@ class RankingResult(BaseModel):
     disclaimer: str = DISCLAIMER
     candidates: list[Candidate]
     ineligible: list[Ineligible]
+    excluded: list[Excluded] = []
+    unresolved_exclusions: list[str] = []
 
 
 def eligibility_reasons(record: KhipuRecord, model: ReferenceModel) -> list[str]:
@@ -119,7 +134,10 @@ def _explain(components: list[ComponentResult]) -> list[str]:
             sig = f"; p={_fmt_p(c.p_value)}" + (
                 f", q={_fmt_p(c.q_value)}" if c.q_value is not None else ""
             )
-        flag = " [parámetro sin verificar]" if c.verification == "unverified" else ""
+        flag = {
+            "unverified": " [parámetro sin verificar]",
+            "interpretation": " [interpretación]",
+        }.get(c.verification, "")
         lines.append(
             f"{c.label}: puntuación {c.score:.2f} × peso {c.weight:.2f} "
             f"= {c.contribution:.3f} ({obs}{sig}){flag}"
@@ -147,17 +165,34 @@ def rank_records(
     n_resamples: int = 199,
     seed: int = 0,
 ) -> RankingResult:
+    records = list(records)
     total_weight = sum(e.weight for e in model.expectations)
     candidates: list[Candidate] = []
     ineligible: list[Ineligible] = []
+    excluded: list[Excluded] = []
+    ctx = ScoringContext.from_records(records)
+    by_code = {x.code.upper(): x for x in model.exclusions}
+    matched_codes: set[str] = set()
     for record in records:
+        hit = next(
+            (by_code[c] for c in (record.qu.upper(), record.kh.upper()) if c in by_code),
+            None,
+        )
+        if hit is not None:
+            matched_codes.add(hit.code.upper())
+            excluded.append(
+                Excluded(
+                    kh=record.kh, qu=record.qu, code=hit.code, reason=hit.reason, source=hit.source
+                )
+            )
+            continue
         reasons = eligibility_reasons(record, model)
         if reasons:
             ineligible.append(Ineligible(kh=record.kh, reasons=reasons))
             continue
         comps: list[ComponentResult] = []
         for e in model.expectations:
-            es: ExpectationScore = score_expectation(e, record, n_resamples, seed)
+            es: ExpectationScore = score_expectation(e, record, n_resamples, seed, model, ctx)
             comps.append(
                 ComponentResult(
                     id=e.id,
@@ -215,4 +250,8 @@ def rank_records(
         seed=seed,
         candidates=candidates,
         ineligible=ineligible,
+        excluded=excluded,
+        unresolved_exclusions=[
+            x.code for x in model.exclusions if x.code.upper() not in matched_codes
+        ],
     )
