@@ -51,7 +51,7 @@ import numpy.typing as npt
 from pydantic import BaseModel, Field
 
 from kryvanta.core.model import KhipuRecord
-from kryvanta.core.stats import adaptive_monte_carlo
+from kryvanta.core.stats import monte_carlo, null_test
 from kryvanta.core.values import SumMode, sum_relations, value_profile
 
 MODELS_DIR = Path(__file__).resolve().parents[3] / "models"
@@ -297,15 +297,28 @@ def score_expectation(
                 sample = pool[g.integers(0, pool.size, n)]
                 return float(sum(int(np.isin(t, sample).sum()) for t in targets))
 
-            test = adaptive_monte_carlo(
-                stat,
-                draw,
-                n_resamples,
-                seed,
-                "greater",
-                float(p.get("refine_below", 0.02)),
-                int(p.get("refine_resamples", 9999)),
-            ).test
+            def draw_many(g: np.random.Generator, size: int) -> npt.NDArray[np.float64]:
+                """Vectorized draws (chunked) for large refinements."""
+                out = np.empty(size)
+                done = 0
+                while done < size:
+                    k = min(size - done, max(1, 2_000_000 // max(n, 1)))
+                    sample = pool[g.integers(0, pool.size, (k, n))]
+                    out[done : done + k] = sum(
+                        (sample[:, :, None] == t[None, None, :]).any(axis=1).sum(axis=1)
+                        for t in targets
+                    )
+                    done += k
+                return out
+
+            first = null_test(stat, monte_carlo(draw, n_resamples, seed), "greater")
+            test = first
+            refine_below = float(p.get("refine_below", 0.02))
+            refine_n = int(p.get("refine_resamples", 9999))
+            if first.p_value <= refine_below and refine_n > n_resamples:
+                # Same two-stage scheme as stats.adaptive_monte_carlo (fresh draws).
+                g2 = np.random.default_rng(seed + 1_000_003)
+                test = null_test(stat, draw_many(g2, refine_n), "greater")
             p_value = test.p_value
             observed["null_mean_matches"] = test.null_mean
         return ExpectationScore(

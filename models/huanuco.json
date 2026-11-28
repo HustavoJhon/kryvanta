@@ -69,9 +69,9 @@
       "id": "block_values",
       "label": "Valores de los bloques presentes",
       "kind": "block_values",
-      "params": { "refine_below": 0.02, "refine_resamples": 9999 },
+      "params": { "refine_below": 0.02, "refine_resamples": 199999 },
       "weight": 0.5,
-      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. Se contrasta con registros simulados del mismo tamaño muestreados del corpus.",
+      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. Se contrasta con registros simulados del mismo tamaño muestreados del corpus; el refinamiento usa 199 999 remuestreos para que el q-valor mínimo alcanzable (≈ nº de registros / 200 000) no impida la significación.",
       "source": "bases2026",
       "verification": "verified_source"
     },

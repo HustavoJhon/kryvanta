@@ -96,8 +96,10 @@ def test_block_values_null_uses_other_units_only() -> None:
     ctx = ScoringContext.from_records([target, sibling, other])
     assert set(ctx.pool_excluding("P1").tolist()) == {11.0, 12.0, 13.0, 14.0, 15.0}
     s = score_expectation(_exp("block_values"), target, 99, 0, m, ctx)
-    # Sibling of the same unit is excluded, so nothing in the pool matches.
-    assert s.p_value is not None and s.p_value < 0.02
+    # Sibling of the same unit is excluded, so nothing in the pool matches; the
+    # vectorized refinement reaches its resolution floor 1/(B2 + 1).
+    refine = int(_exp("block_values").params["refine_resamples"])
+    assert s.p_value == pytest.approx(1 / (refine + 1))
 
 
 def test_relation_located_requires_proximity() -> None:
