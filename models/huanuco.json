@@ -1,76 +1,109 @@
 {
   "id": "huanuco",
-  "name": "Modelo etnohistórico de Huánuco (provisional)",
-  "version": "0.1.0",
+  "name": "Modelo etnohistórico de Huánuco",
+  "version": "0.2.0",
   "status": "provisional",
-  "summary": "Expectativas estructurales de un registro administrativo decimal inca del tipo descrito en las visitas de Huánuco (Chupaychu). Es una HIPÓTESIS de trabajo: describe qué rasgos medibles tendría un quipu compatible con ese tipo de registro. Coincidir con ella no descifra ni identifica ningún quipu.",
-  "verification_note": "Los parámetros numéricos marcados como 'unverified' no se han contrastado con la edición de la fuente ni con la definición oficial del reto. Deben confirmarse antes de interpretar el ranking.",
+  "summary": "Estructura aritmética de dos bloques de servicios (estatales y locales) recogida en las bases oficiales. Se buscan sus valores y relaciones en los registros y se contrastan con modelos nulos y con estructuras señuelo. Una coincidencia no identifica ni descifra ningún quipu.",
+  "verification_note": "Los valores y sumas de los bloques están confirmados por las bases oficiales. Que esas sumas aparezcan como cuerdas agrupadas o contiguas, el peso de cada expectativa y las expectativas genéricas (cifras redondas, sumas adyacentes) son interpretaciones de este proyecto.",
   "sources": [
     {
-      "id": "visita1549",
-      "citation": "Visita de los Chupachos (1549). Ed. en Ortiz de Zúñiga, I. Visita de la provincia de León de Huánuco en 1562, t. II, Huánuco: Universidad Nacional Hermilio Valdizán, 1967-1972 (ed. J. V. Murra).",
-      "note": "Lista de obligaciones tributarias de los Chupaychu declarada a partir de registros en quipu."
+      "id": "bases2026",
+      "citation": "Bases oficiales de la Hackatón Global del Quipu 2026, modelo etnohistórico de Huánuco (comunicado por el equipo).",
+      "note": "Servicios estatales: (800 + 700) + 500 = 2000. Servicios locales: (800 + 580) + 500 = 1880. 4000 = cuatro waranqas como referencia administrativa. QU10001 es una reproducción moderna."
     },
     {
       "id": "julien1988",
       "citation": "Julien, C. J. (1988). How Inca decimal administration worked. Ethnohistory 35(3): 257-279.",
-      "note": "Jerarquía decimal de unidades administrativas (chunka 10, pachaka 100, waranqa 1000, hunu 10 000)."
+      "note": "Jerarquía decimal de unidades administrativas (chunka 10, pachaka 100, waranqa 1000)."
+    },
+    {
+      "id": "kryvanta",
+      "citation": "Decisión metodológica de este proyecto (docs/METHODOLOGY.md).",
+      "note": "Interpretación operativa, no respaldada por la fuente."
+    }
+  ],
+  "structure": {
+    "blocks": [
+      {
+        "id": "estatal",
+        "label": "Servicios estatales",
+        "relations": [
+          { "operands": [800, 700], "result": 1500 },
+          { "operands": [1500, 500], "result": 2000 }
+        ],
+        "source": "bases2026",
+        "verification": "verified_source"
+      },
+      {
+        "id": "local",
+        "label": "Servicios locales",
+        "relations": [
+          { "operands": [800, 580], "result": 1380 },
+          { "operands": [1380, 500], "result": 1880 }
+        ],
+        "source": "bases2026",
+        "verification": "verified_source"
+      }
+    ],
+    "symmetry": "not_enforced",
+    "administrative_reference": {
+      "value": 4000,
+      "meaning": "Cuatro waranqas: referencia administrativa. No es un recuento de unidades domésticas ni un total que deba aparecer en las cuerdas; no se usa para puntuar.",
+      "source": "bases2026",
+      "verification": "verified_source"
+    }
+  },
+  "exclusions": [
+    {
+      "code": "QU10001",
+      "reason": "Reproducción moderna, no es un candidato arqueológico.",
+      "source": "bases2026"
     }
   ],
   "eligibility": {
-    "min_cords": 10,
-    "min_value_completeness": 0.5
+    "min_cords": 5,
+    "min_value_completeness": 0.0
   },
   "expectations": [
     {
-      "id": "decimal_magnitude",
-      "label": "Magnitudes de un censo por unidades decimales",
-      "kind": "max_decimal_place",
-      "params": { "target": 3, "tolerance": 1 },
-      "weight": 0.2,
-      "rationale": "Un registro de grupos de unidades domésticas organizados en waranqa (1000) alcanzaría valores del orden de miles.",
-      "source": "julien1988",
-      "verification": "verified_concept"
+      "id": "block_values",
+      "label": "Valores de los bloques presentes",
+      "kind": "block_values",
+      "params": { "refine_below": 0.02, "refine_resamples": 9999 },
+      "weight": 0.5,
+      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. Se contrasta con registros simulados del mismo tamaño muestreados del corpus.",
+      "source": "bases2026",
+      "verification": "verified_source"
     },
     {
-      "id": "total_magnitude",
-      "label": "Total del orden de la población declarada",
-      "kind": "log_total_near",
-      "params": { "target": 4000, "tolerance_log10": 0.5 },
-      "weight": 0.15,
-      "rationale": "Los Chupaychu se describen como cuatro waranqa (≈4000 unidades domésticas) en tiempo inca.",
-      "source": "visita1549",
-      "verification": "unverified"
-    },
-    {
-      "id": "group_count",
-      "label": "Número de grupos comparable a las subdivisiones",
-      "kind": "group_count_near",
-      "params": { "target": 4, "scale": 2 },
-      "weight": 0.15,
-      "rationale": "Cuatro waranqa sugieren una partición de primer nivel en ~4 bloques. Es una expectativa débil.",
-      "source": "visita1549",
-      "verification": "unverified"
+      "id": "block_relations",
+      "label": "Relaciones de suma de los bloques localizadas",
+      "kind": "block_relations",
+      "params": { "window": 12 },
+      "weight": 0.3,
+      "rationale": "Una relación cuenta si sus tres valores están presentes y sus cuerdas comparten grupo validado o caen en una ventana de 12 cuerdas. La aritmética viene de las bases; la exigencia de proximidad es una interpretación.",
+      "source": "kryvanta",
+      "verification": "interpretation"
     },
     {
       "id": "round_values",
-      "label": "Predominio de cifras decimales redondas",
+      "label": "Cifras decimales redondas",
       "kind": "share_multiple_of_10",
       "params": {},
-      "weight": 0.2,
-      "rationale": "Las cuotas expresadas en unidades decimales (decenas, centenas) producirían valores múltiplos de 10.",
+      "weight": 0.1,
+      "rationale": "Los valores de los bloques son múltiplos de 10; un registro de cuotas decimales tendería a cifras redondas. Expectativa genérica y débil.",
       "source": "julien1988",
-      "verification": "verified_concept"
+      "verification": "interpretation"
     },
     {
       "id": "summation",
-      "label": "Jerarquía de sumas (subtotales y totales)",
+      "label": "Sumas adyacentes frente al azar",
       "kind": "sum_cords_vs_null",
       "params": { "max_window": 12, "min_target": 10, "mode": "adjacent", "refine_below": 0.02, "refine_resamples": 4999 },
-      "weight": 0.3,
-      "rationale": "Un registro administrativo jerárquico incluiría cuerdas que totalizan grupos de cuerdas. Se evalúa contra un modelo nulo de permutación.",
+      "weight": 0.1,
+      "rationale": "Estructura genérica de subtotales y totales. No es específica de Huánuco.",
       "source": "julien1988",
-      "verification": "verified_concept"
+      "verification": "interpretation"
     }
   ]
 }

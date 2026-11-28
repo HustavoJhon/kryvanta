@@ -5,85 +5,169 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from kryvanta.core.ranking import rank_records
-from kryvanta.core.reference import available_models, load_model, score_expectation
+from kryvanta.core.model import KhipuRecord
+from kryvanta.core.ranking import _fmt_p, rank_records
+from kryvanta.core.reference import (
+    Relation,
+    ScoringContext,
+    available_models,
+    load_model,
+    relation_located,
+    score_expectation,
+)
 from tests.test_values_sequences import make_record
 
 
-def test_huanuco_model_loads() -> None:
-    assert "huanuco" in available_models()
+def rec(
+    kh: str,
+    values: list[float | None],
+    groups: list[int] | None = None,
+    qu: str | None = None,
+    partition: str | None = None,
+) -> KhipuRecord:
+    base = make_record(values, groups=groups)
+    return KhipuRecord(
+        kh, qu or f"QU{kh[2:]}", partition or kh, None, None, None, "okr", base.cords
+    )
+
+
+# ---- model file ---------------------------------------------------------------
+
+
+def test_huanuco_model_encodes_official_values() -> None:
     m = load_model("huanuco")
-    assert m.status == "provisional"
-    assert {e.verification for e in m.expectations} <= {"verified_concept", "unverified"}
+    assert "huanuco" in available_models()
+    blocks = {b.id: b for b in m.structure.blocks}
+    assert blocks["estatal"].values == [800, 700, 1500, 500, 2000]
+    assert blocks["local"].values == [800, 580, 1380, 500, 1880]
+    assert all(r.holds() for b in m.structure.blocks for r in b.relations)
+    assert m.structure.symmetry == "not_enforced"
+    ref = m.structure.administrative_reference
+    assert ref is not None and ref.value == 4000 and "waranqa" in ref.meaning
+    assert [x.code for x in m.exclusions] == ["QU10001"]
+    # 4000 is not a scoring target and the old misreadings are gone
+    kinds = {e.kind for e in m.expectations}
+    assert not kinds & {"log_total_near", "group_count_near", "max_decimal_place"}
 
 
-def test_unknown_source_rejected(tmp_path: Path) -> None:
+def test_model_rejects_wrong_arithmetic(tmp_path: Path) -> None:
     spec = json.loads(load_model("huanuco").model_dump_json())
-    spec["expectations"][0]["source"] = "nope"
+    spec["structure"]["blocks"][1]["relations"][0]["result"] = 1400
     (tmp_path / "bad.json").write_text(json.dumps(spec))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="does not sum"):
         load_model("bad", tmp_path)
 
 
-def _structured_record() -> list[float | None]:
-    g = np.random.default_rng(1)
-    vals: list[float | None] = []
-    for _ in range(4):
-        parts = [float(x) * 10 for x in g.integers(5, 60, 5)]
-        vals.extend([*parts, sum(parts)])
-    return vals
+def test_model_rejects_unknown_source(tmp_path: Path) -> None:
+    spec = json.loads(load_model("huanuco").model_dump_json())
+    spec["exclusions"][0]["source"] = "nope"
+    (tmp_path / "bad.json").write_text(json.dumps(spec))
+    with pytest.raises(ValueError, match="unknown source"):
+        load_model("bad", tmp_path)
+
+
+# ---- block scoring --------------------------------------------------------------
+
+
+def _exp(kind: str):  # type: ignore[no-untyped-def]
+    return next(e for e in load_model("huanuco").expectations if e.kind == kind)
+
+
+def test_block_values_scores_blocks_independently() -> None:
+    m = load_model("huanuco")
+    full_state = rec("KH0001", [800, 700, 1500, 500, 2000, 13])
+    s = score_expectation(_exp("block_values"), full_state, 19, 0, m)
+    # estatal 5/5, local shares 800 and 500 -> 2/5; mean = 0.7. No symmetry forced.
+    assert s.score == pytest.approx((1.0 + 0.4) / 2)
+    assert s.observed["estatal_values"] == "800,700,1500,500,2000"
+
+
+def test_block_values_none_without_values() -> None:
+    m = load_model("huanuco")
+    s = score_expectation(_exp("block_values"), rec("KH0002", [None, None]), 19, 0, m)
+    assert s.score is None
+
+
+def test_block_values_null_uses_other_units_only() -> None:
+    m = load_model("huanuco")
+    target = rec("KH0001", [800, 700, 1500, 500, 2000], partition="P1")
+    sibling = rec("KH0002", [800, 700, 1500, 500, 2000] * 4, partition="P1")
+    other = rec("KH0003", [11, 12, 13, 14, 15] * 4, partition="P2")
+    ctx = ScoringContext.from_records([target, sibling, other])
+    assert set(ctx.pool_excluding("P1").tolist()) == {11.0, 12.0, 13.0, 14.0, 15.0}
+    s = score_expectation(_exp("block_values"), target, 99, 0, m, ctx)
+    # Sibling of the same unit is excluded, so nothing in the pool matches.
+    assert s.p_value is not None and s.p_value < 0.02
+
+
+def test_relation_located_requires_proximity() -> None:
+    rel = Relation(operands=[800, 700], result=1500)
+    near = rec("KH0001", [800, 700, 1500, 7])
+    far = rec("KH0002", [800, *[3.0] * 20, 700, 1500])
+    grouped = rec("KH0003", [800, *[3.0] * 20, 700, 1500], groups=[1] * 23)
+    assert relation_located(near, rel, window=12)
+    assert not relation_located(far, rel, window=12)
+    assert relation_located(grouped, rel, window=12)
+
+
+def test_relation_needs_distinct_cords_for_repeated_values() -> None:
+    rel = Relation(operands=[500, 500], result=1000)
+    assert not relation_located(rec("KH0001", [500, 1000]), rel, 12)
+    assert relation_located(rec("KH0002", [500, 500, 1000]), rel, 12)
+
+
+# ---- ranking -------------------------------------------------------------------
+
+
+def test_ranking_excludes_reproductions_and_reports_unresolved(tmp_path: Path) -> None:
+    spec = json.loads(load_model("huanuco").model_dump_json())
+    spec["exclusions"].append({"code": "QU0009", "reason": "test", "source": "bases2026"})
+    (tmp_path / "m.json").write_text(json.dumps(spec))
+    m = load_model("m", tmp_path)
+    records = [
+        rec("KH0009", [800, 700, 1500, 500, 2000], qu="QU0009"),
+        rec("KH0010", [11, 12, 13, 14, 15, 16]),
+    ]
+    res = rank_records(records, m, n_resamples=19)
+    assert [x.kh for x in res.excluded] == ["KH0009"]
+    assert res.unresolved_exclusions == ["QU10001"]
+    assert [c.kh for c in res.candidates] == ["KH0010"]
+
+
+def test_ranking_prefers_official_structure_and_explains() -> None:
+    m = load_model("huanuco")
+    g = np.random.default_rng(3)
+    noise = [rec(f"KH{i:04d}", [float(x) for x in g.integers(1, 99, 20)]) for i in range(10, 20)]
+    match = rec("KH0001", [800, 700, 1500, 500, 2000, 41, 7, 3], groups=[1] * 5 + [2] * 3)
+    res = rank_records([*noise, match], m, n_resamples=99)
+    top = res.candidates[0]
+    assert top.kh == "KH0001"
+    bv = next(c for c in top.components if c.id == "block_values")
+    assert bv.p_value is not None and bv.q_value is not None and bv.q_value < 0.05
+    assert any("[interpretación]" in line for line in top.explanation)
+    assert "descifra" in res.disclaimer
 
 
 def test_scores_in_unit_interval() -> None:
     m = load_model("huanuco")
-    rec = make_record(_structured_record(), groups=[i // 6 for i in range(24)])
+    r = rec("KH0001", [800, 700, 1500, 500, 2000, 40, 30], groups=[1] * 7)
+    ctx = ScoringContext.from_records([r, rec("KH0002", [5, 6, 7])])
     for e in m.expectations:
-        s = score_expectation(e, rec, 99, 0)
+        s = score_expectation(e, r, 49, 0, m, ctx)
         assert s.score is None or 0 <= s.score <= 1
-
-
-def test_missing_values_not_scored() -> None:
-    m = load_model("huanuco")
-    rec = make_record([None] * 12)
-    scores = {e.id: score_expectation(e, rec, 19, 0).score for e in m.expectations}
-    assert scores["total_magnitude"] is None
-    assert scores["round_values"] is None
-
-
-def test_ranking_orders_and_explains() -> None:
-    m = load_model("huanuco")
-    structured = make_record(_structured_record(), groups=[i // 6 for i in range(24)])
-    g = np.random.default_rng(2)
-    noise = make_record([float(x) for x in g.integers(1, 9, 24)], groups=[0] * 24)
-    tiny = make_record([10, 20])
-    object.__setattr__(noise, "kh", "KHNOISE")
-    object.__setattr__(tiny, "kh", "KHTINY")
-    result = rank_records([noise, structured, tiny], m, n_resamples=99)
-    assert [c.kh for c in result.candidates] == ["KHX", "KHNOISE"]
-    assert result.ineligible[0].kh == "KHTINY"
-    top = result.candidates[0]
-    assert top.rank == 1 and top.percentile == 0.5
-    assert top.explanation and any("sin verificar" in line for line in top.explanation)
-    summ = next(c for c in top.components if c.id == "summation")
-    assert summ.p_value is not None and summ.q_value is not None
-    assert "descifra" in result.disclaimer
 
 
 def test_summation_score_tracks_p_not_z() -> None:
     m = load_model("huanuco")
     summ = next(e for e in m.expectations if e.id == "summation")
-    # One isolated sum among many random values: sparse null, large z, weak p.
     vals: list[float | None] = [float(v) for v in np.random.default_rng(4).integers(11, 500, 30)]
     vals[10] = (vals[8] or 0) + (vals[9] or 0)
     s = score_expectation(summ, make_record(vals), 199, 0)
     assert s.p_value is not None and s.score is not None
     expected = min(1.0, max(0.0, math.log10(s.p_value) / math.log10(1 / 200)))
     assert s.score == pytest.approx(expected)
-    assert s.observed["z"] is None or s.score < 1.0 or s.p_value <= 1 / 200
 
 
 def test_small_p_values_not_rounded_to_zero() -> None:
-    from kryvanta.core.ranking import _fmt_p
-
     assert _fmt_p(0.0002) == "2.0e-04"
     assert _fmt_p(0.0112) == "0.011"
