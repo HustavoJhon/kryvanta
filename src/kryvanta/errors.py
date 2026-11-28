@@ -26,3 +26,10 @@ class ValidationError(KryvantaError):
 class DataUnavailableError(KryvantaError):
     code = "data_unavailable"
     status_code = 503
+
+
+class ComputingError(KryvantaError):
+    """A long derived artifact is being computed in the background; retry later."""
+
+    code = "computing"
+    status_code = 503

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache, cached_property
@@ -23,7 +25,7 @@ from kryvanta.core.model import KhipuRecord, build_records
 from kryvanta.core.ranking import RankingResult, rank_records
 from kryvanta.core.reference import MODELS_DIR, load_model
 from kryvanta.data.locator import DataLocator
-from kryvanta.errors import NotFoundError
+from kryvanta.errors import ComputingError, NotFoundError
 from kryvanta.ingest.corpus import Corpus, load_corpus
 from kryvanta.ingest.schema import DEFAULT_SQLITE_NAME
 
@@ -75,6 +77,8 @@ class Workspace:
     sqlite_path: Path
     results_dir: Path
     _memo: dict[str, Any] = field(default_factory=dict, repr=False)
+    _running: set[str] = field(default_factory=set, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> Workspace:
@@ -110,9 +114,8 @@ class Workspace:
             "git_commit": git_commit(),
         }
 
-    def cached(self, name: str, params: dict[str, Any], compute: Callable[[], Any]) -> Any:
-        """Return a JSON artifact from disk cache or compute and store it."""
-        key = params_hash(
+    def _key(self, name: str, params: dict[str, Any]) -> str:
+        return params_hash(
             {
                 "name": name,
                 "params": params,
@@ -121,17 +124,34 @@ class Workspace:
                 "engine": core_fingerprint(),
             }
         )
+
+    def _path(self, name: str, key: str) -> Path:
+        return self.results_dir / "cache" / f"{name}-{key}.json"
+
+    def peek(self, name: str, params: dict[str, Any]) -> Any | None:
+        """Cached artifact if available (memory or disk), without computing it."""
+        key = self._key(name, params)
         if key in self._memo:
             return self._memo[key]
-        path = self.results_dir / "cache" / f"{name}-{key}.json"
+        path = self._path(name, key)
         if path.is_file():
-            value = json.loads(path.read_text())
-        else:
-            value = compute()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(value, default=str))
-            tmp.replace(path)
+            self._memo[key] = json.loads(path.read_text())
+            return self._memo[key]
+        return None
+
+    def cached(self, name: str, params: dict[str, Any], compute: Callable[[], Any]) -> Any:
+        """Return a JSON artifact from disk cache or compute and store it."""
+        hit = self.peek(name, params)
+        if hit is not None:
+            return hit
+        key = self._key(name, params)
+        value = compute()
+        path = self._path(name, key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Unique temp name: API threads and experiment runs may write concurrently.
+        tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(value, default=str))
+        tmp.replace(path)
         self._memo[key] = value
         return value
 
@@ -149,3 +169,34 @@ class Workspace:
             return rank_records(self.records.values(), model, n_resamples, seed).model_dump()
 
         return RankingResult.model_validate(self.cached(f"ranking-{model_id}", params, compute))
+
+    def ranking_or_start(
+        self, model_id: str = "huanuco", n_resamples: int = 199, seed: int = 0
+    ) -> RankingResult:
+        """Serve the ranking if cached; otherwise compute it in the background.
+
+        Raises ``ComputingError`` (HTTP 503, code "computing") while it runs, so
+        API requests never block for minutes.
+        """
+        model = load_model(model_id)
+        params = {"model": model.model_dump(), "n_resamples": n_resamples, "seed": seed}
+        hit = self.peek(f"ranking-{model_id}", params)
+        if hit is not None:
+            return RankingResult.model_validate(hit)
+        key = self._key(f"ranking-{model_id}", params)
+        with self._lock:
+            if key not in self._running:
+                self._running.add(key)
+
+                def work() -> None:
+                    try:
+                        self.ranking(model_id, n_resamples, seed)
+                    finally:
+                        with self._lock:
+                            self._running.discard(key)
+
+                threading.Thread(target=work, daemon=True, name=f"ranking-{key}").start()
+        raise ComputingError(
+            "El ranking se está calculando; vuelve a intentarlo en unos segundos.",
+            details={"retry_after_s": 15},
+        )
