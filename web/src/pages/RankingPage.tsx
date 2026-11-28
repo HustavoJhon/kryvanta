@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Fragment, useState } from 'react'
+import { Link } from 'react-router'
 import { RecordLink } from '../components/khipu/RecordLink'
 import {
   Badge,
@@ -47,6 +48,7 @@ function VerificationBadge({ v }: { v: string }) {
 export function RankingPage() {
   const model = useAsync((signal) => api.models({ signal }))
   const ranking = useAsync((signal) => api.ranking({ limit: 100 }, { signal }))
+  const control = useAsync((signal) => api.experiment('E07_huanuco_ranking', { signal }))
   const [open, setOpen] = useState<string | null>(null)
   const m = model.status === 'success' ? model.data.items.find((x) => x.id === 'huanuco') : undefined
 
@@ -125,6 +127,12 @@ export function RankingPage() {
             </table>
           </div>
         </Card>
+      )}
+      {control.status === 'success' && control.data.latest?.result.conclusion && (
+        <Notice tone="info" title="Control de especificidad (experimento E07)">
+          {String(control.data.latest.result.conclusion)}{' '}
+          <Link to="/experimentos/E07_huanuco_ranking" className="text-info hover:underline">Ver detalle</Link>
+        </Notice>
       )}
       <Card>
         <CardHeader
