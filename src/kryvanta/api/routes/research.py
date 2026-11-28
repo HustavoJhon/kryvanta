@@ -44,7 +44,7 @@ def ranking(
 ) -> dict[str, Any]:
     if model_id not in available_models():
         raise NotFoundError("Unknown model", details={"id": model_id})
-    res = ws.ranking(model_id, n_resamples, seed)
+    res = ws.ranking_or_start(model_id, n_resamples, seed)
     data = res.model_dump()
     data["total"] = len(res.candidates)
     data["candidates"] = data["candidates"][offset : offset + limit]
@@ -57,7 +57,7 @@ def ranking(
 def ranking_entry(
     kh: str, ws: WorkspaceDep, model_id: str = Query("huanuco", alias="model")
 ) -> dict[str, Any]:
-    res = ws.ranking(model_id)
+    res = ws.ranking_or_start(model_id)
     for c in res.candidates:
         if c.kh == kh:
             return {"candidate": c.model_dump(), "total": len(res.candidates)}

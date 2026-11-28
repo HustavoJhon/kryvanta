@@ -79,9 +79,17 @@ def test_motifs_and_features(client: TestClient) -> None:
 def test_models_and_ranking(client: TestClient) -> None:
     models = client.get("/api/models").json()["items"]
     assert models[0]["id"] == "huanuco"
-    rank = client.get("/api/ranking", params={"n_resamples": 19}).json()
+    first = client.get("/api/ranking", params={"n_resamples": 19})
+    assert first.status_code == 503 and first.json()["error"]["code"] == "computing"
+    for _ in range(200):  # computed in a background thread; never blocks the request
+        r = client.get("/api/ranking", params={"n_resamples": 19})
+        if r.status_code == 200:
+            break
+        time.sleep(0.05)
+    rank = r.json()
     assert "descifra" in rank["disclaimer"]
-    assert rank["total"] + rank["n_ineligible"] == 4
+    assert rank["unresolved_exclusions"] == ["QU10001"]
+    assert rank["total"] + rank["n_ineligible"] + len(rank["excluded"]) == 4
     assert client.get("/api/models/nope").status_code == 404
 
 
@@ -108,3 +116,9 @@ def test_docs_endpoint(client: TestClient) -> None:
     assert "DATA" in items
     assert client.get("/api/docs-md/DATA").json()["markdown"].startswith("# Data")
     assert client.get("/api/docs-md/..%2F..%2Fetc").status_code == 404
+
+
+def test_large_responses_are_gzipped(client: TestClient) -> None:
+    r = client.get("/api/features", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200
+    assert r.headers.get("content-encoding") == "gzip"

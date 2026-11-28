@@ -221,7 +221,7 @@ def compare_khipus(ws: Workspace, a: CompareArgs) -> dict[str, Any]:
 
 
 def get_ranking(ws: Workspace, a: RankingArgs) -> dict[str, Any]:
-    res = ws.ranking()
+    res = ws.ranking_or_start()
     return {
         "model": {
             "model_id": res.model_id,
@@ -246,7 +246,7 @@ def get_ranking(ws: Workspace, a: RankingArgs) -> dict[str, Any]:
 
 
 def explain_candidate(ws: Workspace, a: KhArgs) -> dict[str, Any]:
-    res = ws.ranking()
+    res = ws.ranking_or_start()
     for c in res.candidates:
         if c.kh == a.kh:
             return {

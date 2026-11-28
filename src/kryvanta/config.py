@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # Experiment runs and cached derived artifacts (gitignored, reproducible).
     results_dir: Path = Path("results")
 
+    # Load corpus and start the default ranking at startup (skipped in tests).
+    warmup: bool = True
+
     # Research assistant. "auto" uses Anthropic when credentials exist, else offline.
     llm_provider: Literal["auto", "anthropic", "offline"] = "auto"
     llm_model: str = "claude-opus-5-5"
