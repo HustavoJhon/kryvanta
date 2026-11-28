@@ -115,8 +115,17 @@ def _group_color_seqs(
     return out
 
 
-def count_color_repeats(record: KhipuRecord, colors: Sequence[str | None]) -> int:
+def count_color_repeats(
+    record: KhipuRecord, colors: Sequence[str | None], exclude_uniform: bool = False
+) -> int:
+    """Pairs of groups with identical, complete color sequences.
+
+    ``exclude_uniform`` ignores single-color groups: their "repetition" is fully
+    explained by color composition and carries no ordering information.
+    """
     seqs = _group_color_seqs(record, colors)
+    if exclude_uniform:
+        seqs = [s if s is not None and len(set(s)) > 1 else None for s in seqs]
     return sum(1 for a, b in combinations(seqs, 2) if a is not None and a == b)
 
 
@@ -141,6 +150,23 @@ def permute_colors(colors: Sequence[str | None], g: np.random.Generator) -> list
     shuffled = [colors[i] for i in g.permutation(idx)]
     for i, c in zip(idx, shuffled, strict=True):
         out[i] = c
+    return out
+
+
+def permute_within_groups(
+    record: KhipuRecord, colors: Sequence[str | None], g: np.random.Generator
+) -> list[str | None]:
+    """Shuffle present colors inside each validated group (missing ones fixed).
+
+    Preserves every group's color composition and destroys only the order
+    within groups. Cords outside validated groups are left untouched.
+    """
+    out = list(colors)
+    for grp in record.groups:
+        idx = [i for i in grp if colors[i] is not None]
+        shuffled = [colors[i] for i in g.permutation(idx)]
+        for i, c in zip(idx, shuffled, strict=True):
+            out[i] = c
     return out
 
 

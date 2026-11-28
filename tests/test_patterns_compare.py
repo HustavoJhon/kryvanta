@@ -67,3 +67,19 @@ def test_nearest_excludes_self(sample_corpus: Corpus) -> None:
     fm = compare.feature_matrix(list(recs.values()))
     near = compare.nearest(recs["KH0001"], recs, fm, k=2)
     assert len(near) == 2 and all(s.b != "KH0001" for s in near)
+
+
+def test_uniform_groups_excluded_and_within_group_shuffle() -> None:
+    from kryvanta.core.model import KhipuRecord
+
+    base = make_record([1, 2, 3, 4, 5, 6], groups=[1, 1, 2, 2, 3, 3])
+    colors = ("A", "B", "A", "B", "W", "W")
+    rec = KhipuRecord(base.kh, base.qu, base.partition, None, None, None, "okr", base.cords)
+    assert patterns.count_color_repeats(rec, colors) == 1
+    assert patterns.count_color_repeats(rec, colors, exclude_uniform=True) == 1
+    uniform = ("W", "W", "W", "W", "A", "B")
+    assert patterns.count_color_repeats(rec, uniform) == 1
+    assert patterns.count_color_repeats(rec, uniform, exclude_uniform=True) == 0
+    shuffled = patterns.permute_within_groups(rec, colors, np.random.default_rng(1))
+    for g in rec.groups:
+        assert sorted(colors[i] for i in g) == sorted(shuffled[i] or "" for i in g)
