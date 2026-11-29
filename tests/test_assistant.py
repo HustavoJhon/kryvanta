@@ -215,3 +215,24 @@ def test_assistant_endpoints(sample_db: Path, tmp_path: Path) -> None:
     r = c.post("/api/assistant/ask", json={"question": "Resumen del corpus"}).json()
     assert r["evidence"][0]["tool"] == "corpus_summary"
     assert c.post("/api/assistant/ask", json={"question": ""}).status_code == 422
+
+
+def test_get_ranking_carries_recorded_verdict(ws: Workspace) -> None:
+    import time
+
+    from kryvanta.experiments.runner import run_experiment
+
+    for _ in range(400):  # ranking computes in the background on first request
+        out, err = run_tool(ws, "get_ranking", {"top": 3})
+        if not err:
+            break
+        time.sleep(0.05)
+    data = json.loads(out)
+    assert data["statistical"]["specificity_verdict_E07"] == "E07 sin ejecutar"
+    run_experiment(
+        ws, "E07_huanuco_ranking", {"n_resamples": 9, "n_decoys": 49, "robustness_seed": None}
+    )
+    data = json.loads(run_tool(ws, "get_ranking", {"top": 3})[0])
+    verdict = data["statistical"]["specificity_verdict_E07"]
+    assert verdict["verdict"] in {"specific", "insufficient_evidence"}
+    assert "run_id" in verdict

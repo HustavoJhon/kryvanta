@@ -220,9 +220,36 @@ def compare_khipus(ws: Workspace, a: CompareArgs) -> dict[str, Any]:
     }
 
 
+VERDICT_KEYS = (
+    "verdict",
+    "decoy_null_significant_q05",
+    "matched_null_significant_q05",
+    "size_null_significant_q05",
+    "best_record_official_values",
+    "best_record_decoy_values_mean",
+    "best_record_max_statistic_p",
+)
+
+
+def _recorded_verdict(ws: Workspace) -> dict[str, Any] | None:
+    """Specificity verdict as recorded by the latest E07 run (never recomputed here)."""
+    latest = latest_result(ws, "E07_huanuco_ranking")
+    if latest is None:
+        return None
+    summary = latest["result"].get("summary") or {}
+    return {
+        "run_id": latest["manifest"]["run_id"],
+        **{k: summary.get(k) for k in VERDICT_KEYS if k in summary},
+    }
+
+
 def get_ranking(ws: Workspace, a: RankingArgs) -> dict[str, Any]:
     res = ws.ranking_or_start()
+    verdict = _recorded_verdict(ws)
     return {
+        "statistical": {"specificity_verdict_E07": verdict}
+        if verdict
+        else {"specificity_verdict_E07": "E07 sin ejecutar"},
         "model": {
             "model_id": res.model_id,
             "status": res.model_status,
@@ -241,6 +268,7 @@ def get_ranking(ws: Workspace, a: RankingArgs) -> dict[str, Any]:
         "caveats": [
             DISCLAIMER,
             "Valores de los bloques: bases oficiales. Proximidad y pesos: interpretación.",
+            "El orden del ranking no indica candidatos confirmados; ver specificity_verdict_E07.",
         ],
     }
 
