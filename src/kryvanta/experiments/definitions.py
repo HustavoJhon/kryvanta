@@ -40,6 +40,15 @@ def _fmt_num(x: float | None, digits: int = 2) -> str:
     return "n/d" if x is None or np.isnan(x) else f"{x:.{digits}f}"
 
 
+def _nan(x: float | None) -> float:
+    return float("nan") if x is None else x
+
+
+def _none(x: float) -> float | None:
+    """NaN -> None so results stay valid JSON (NaN is not JSON)."""
+    return None if x != x else x
+
+
 def _fdr_rows(rows: list[dict[str, Any]], alpha: float) -> dict[str, Any]:
     """BH q-values (independence/PRDS) plus BY q-values (any dependence)."""
     ps = [r["p_value"] for r in rows]
@@ -531,13 +540,15 @@ def clusters_exp(ws: Workspace, params: Params) -> Result:
     title="Ranking de compatibilidad con el modelo de Huánuco",
     question="¿Qué registros contienen la estructura de bloques confirmada por las bases, y es esa coincidencia específica?",
     hypothesis="H1: algunos registros contienen los valores de los bloques más de lo que explica su tamaño (nulo de remuestreo) y más que estructuras señuelo de igual forma aritmética.",
-    null_model="Principal: estructuras señuelo por registro (conserva todas las dependencias internas del registro). Controles: registros reales emparejados por tamaño y magnitud; registros simulados con valores de otras unidades (nulo de tamaño, liberal); estadístico máximo por selección; otra semilla.",
+    null_model="Principal: estructuras señuelo por registro (conserva todas las dependencias internas del registro), con refinamiento en dos etapas; familia FDR = registros con ≥ 1 valor completo. Controles: registros reales emparejados por tamaño y magnitud; estadístico máximo por selección; otra semilla.",
     defaults={
         "model": "huanuco",
         "n_resamples": 199,
         "seed": 0,
         "top": 25,
         "n_decoys": 999,
+        "refine_below": 0.02,
+        "refine_decoys": 99999,
         "decoy_spread": 0.5,
         "match_size_tol": 1.5,
         "match_mag_tol": 0.25,
@@ -580,31 +591,56 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
     decoys = generate_decoys(
         blocks, params["n_decoys"], params["seed"] + 77, params["decoy_spread"]
     )
+    stage2: list[list[list[int]]] = []
+
+    def refine() -> list[list[list[int]]]:
+        if not stage2:
+            stage2.extend(
+                generate_decoys(
+                    blocks,
+                    params["refine_decoys"],
+                    params["seed"] + 77 + 1_000_003,
+                    params["decoy_spread"],
+                )
+            )
+        return stage2
+
     eligible = [ws.records[c.kh] for c in cands]
     spec = specificity(
-        eligible, official, decoys, params["match_size_tol"], params["match_mag_tol"]
+        eligible,
+        official,
+        decoys,
+        params["match_size_tol"],
+        params["match_mag_tol"],
+        refine if params["refine_decoys"] > params["n_decoys"] else None,
+        params["refine_below"],
     )
-    q_decoy = benjamini_hochberg([r.p_decoy for r in spec])
-    q_decoy_by = benjamini_yekutieli([r.p_decoy for r in spec])
-    matched_ps = [r.p_matched if r.p_matched is not None else 1.0 for r in spec]
-    q_matched = benjamini_hochberg(matched_ps)
+    # A priori family: records with >= 1 complete value (NaN = outside the family).
+    q_decoy = benjamini_hochberg([_nan(r.p_decoy) for r in spec])
+    q_decoy_by = benjamini_yekutieli([_nan(r.p_decoy) for r in spec])
+    q_matched = benjamini_hochberg([_nan(r.p_matched) for r in spec])
+    family = sum(r.p_decoy is not None for r in spec)
     spec_rows: list[dict[str, Any]] = [
         {
             "kh": r.kh,
             "official_values_present": r.observed,
             "decoy_mean": r.decoy_mean,
             "p_decoy": r.p_decoy,
-            "q_decoy": qd,
-            "q_decoy_by": qby,
+            "q_decoy": _none(qd),
+            "q_decoy_by": _none(qby),
+            "n_decoys": r.n_decoys,
+            "refined": r.refined,
             "n_matched_records": r.n_matched_records,
             "p_matched": r.p_matched,
-            "q_matched": qm,
+            "q_matched": _none(qm),
         }
         for r, qd, qby, qm in zip(spec, q_decoy, q_decoy_by, q_matched, strict=True)
     ]
-    spec_rows.sort(key=lambda x: (x["p_decoy"], -x["official_values_present"]))
-    sig_decoy = [x["kh"] for x in spec_rows if x["q_decoy"] < params["alpha"]]
-    sig_matched = [x["kh"] for x in spec_rows if x["q_matched"] < params["alpha"]]
+    spec_rows.sort(
+        key=lambda x: (2.0 if x["p_decoy"] is None else x["p_decoy"], -x["official_values_present"])
+    )
+    sig_decoy = [x["kh"] for x in spec_rows if (x["q_decoy"] or 1.0) < params["alpha"]]
+    sig_matched = [x["kh"] for x in spec_rows if (x["q_matched"] or 1.0) < params["alpha"]]
     best, best_decoy_mean, max_p = max_statistic_p(eligible, official, decoys)
     k_min = 3
     present = {r.kh: present_values(r) for r in eligible}
@@ -666,11 +702,13 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
             "summation_significant_q05": len(sig_sum),
             "spearman_score_vs_n_cords": rho_size,
             "spearman_score_vs_value_completeness": rho_comp,
-            "size_null_significant_q05": sig_blocks,
+            "ranking_block_values_q05": sig_blocks,
             "decoy_null_significant_q05": sig_decoy,
             "decoy_null_significant_by05": [
-                x["kh"] for x in spec_rows if x["q_decoy_by"] < params["alpha"]
+                x["kh"] for x in spec_rows if (x["q_decoy_by"] or 1.0) < params["alpha"]
             ],
+            "test_family_size": family,
+            "decoy_null_refined_records": sum(r.refined for r in spec),
             "matched_null_significant_q05": sig_matched,
             "best_record_official_values": best,
             "best_record_decoy_values_mean": best_decoy_mean,
@@ -689,7 +727,7 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
         "conclusion": (
             f"{verdict} Modelo {res.model_status} v{res.model_version}, {len(cands)} registros. "
             f"Nulo de señuelos (conserva cada registro): {len(sig_decoy)} significativos (q_BH < {params['alpha']}). "
-            f"Registros emparejados: {len(sig_matched)}. Nulo de tamaño (liberal): {len(sig_blocks)}. "
+            f"Registros emparejados: {len(sig_matched)}. "
             f"Mejor registro: {best} valores oficiales frente a {best_decoy_mean:.1f} con señuelos "
             f"(estadístico máximo p = {max_p:.3f}). "
             + (
@@ -908,6 +946,7 @@ def _adjusted(scores: dict[str, float | None], weights: dict[str, float]) -> flo
         "min_cords": [5, 10, 20],
         "spreads": [0.5, 0.75, 1.0],
         "n_decoys": 999,
+        "refine_decoys": 99999,
         "match_tols": [[1.25, 0.15], [1.5, 0.25], [2.0, 0.4]],
         "alpha": 0.05,
     },
@@ -992,8 +1031,26 @@ def huanuco_sensitivity_exp(ws: Workspace, params: Params) -> Result:
     nulls = []
     for spread in params["spreads"]:
         decoys = generate_decoys(blocks, params["n_decoys"], params["seed"] + 77, spread)
-        spec = specificity(records, official, decoys)
-        q = benjamini_hochberg([s.p_decoy for s in spec])
+        stage2: list[list[list[int]]] = []
+
+        def refine(
+            spread: float = spread, stage2: list[list[list[int]]] = stage2
+        ) -> list[list[list[int]]]:
+            if not stage2:
+                stage2.extend(
+                    generate_decoys(
+                        blocks, params["refine_decoys"], params["seed"] + 1_000_080, spread
+                    )
+                )
+            return stage2
+
+        spec = specificity(
+            records,
+            official,
+            decoys,
+            refine_decoys=refine if params["refine_decoys"] > params["n_decoys"] else None,
+        )
+        q = benjamini_hochberg([_nan(s.p_decoy) for s in spec])
         best, best_decoy, max_p = max_statistic_p(records, official, decoys)
         nulls.append(
             {
@@ -1001,7 +1058,7 @@ def huanuco_sensitivity_exp(ws: Workspace, params: Params) -> Result:
                 "spread": spread,
                 "n_significant_q05": sum(x < params["alpha"] for x in q),
                 "significant": [s.kh for s, x in zip(spec, q, strict=True) if x < params["alpha"]],
-                "min_p": min(s.p_decoy for s in spec),
+                "min_p": min((s.p_decoy for s in spec if s.p_decoy is not None), default=None),
                 "max_statistic_p": max_p,
                 "best_official_values": best,
                 "best_decoy_values_mean": best_decoy,
@@ -1009,7 +1066,7 @@ def huanuco_sensitivity_exp(ws: Workspace, params: Params) -> Result:
         )
     for size_tol, mag_tol in params["match_tols"]:
         spec = specificity(records, official, [], size_tol, mag_tol)
-        ps = [s.p_matched if s.p_matched is not None else 1.0 for s in spec]
+        ps = [_nan(s.p_matched) for s in spec]
         q = benjamini_hochberg(ps)
         nulls.append(
             {
@@ -1019,7 +1076,7 @@ def huanuco_sensitivity_exp(ws: Workspace, params: Params) -> Result:
                 "median_matched_records": float(np.median([s.n_matched_records for s in spec])),
                 "n_significant_q05": sum(x < params["alpha"] for x in q),
                 "significant": [s.kh for s, x in zip(spec, q, strict=True) if x < params["alpha"]],
-                "min_p": min(ps),
+                "min_p": _none(float(np.nanmin(ps))) if any(p == p for p in ps) else None,
             }
         )
 
