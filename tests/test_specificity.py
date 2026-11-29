@@ -87,3 +87,34 @@ def test_max_statistic_p() -> None:
     records = [rec("KH0001", [800, 700, 1500, 500, 2000])]
     best, decoy_mean, p = max_statistic_p(records, OFFICIAL, decoys)
     assert best == 7 and decoy_mean < 1 and p == pytest.approx(1 / 100)
+
+
+def test_refinement_resolves_records_at_the_floor() -> None:
+    stage1 = generate_decoys(BLOCKS, 99, seed=2)
+    planted = rec("KH0001", [800, 700, 1500, 500, 2000, 13])
+    calls = []
+
+    def stage2():  # type: ignore[no-untyped-def]
+        calls.append(1)
+        return generate_decoys(BLOCKS, 999, seed=3)
+
+    row = specificity([planted], OFFICIAL, stage1, refine_decoys=stage2)[0]
+    assert row.refined and row.n_decoys == 999 and row.p_decoy == pytest.approx(1 / 1000)
+    noise = rec("KH0002", [11, 13, 17, 19])
+    row2 = specificity([noise], OFFICIAL, stage1, refine_decoys=stage2)[0]
+    assert not row2.refined and row2.p_decoy == 1.0 and len(calls) == 1
+
+
+def test_records_without_values_are_outside_the_family() -> None:
+    empty = rec("KH0003", [None, None])
+    row = specificity([empty], OFFICIAL, generate_decoys(BLOCKS, 9, seed=1))[0]
+    assert row.p_decoy is None and row.n_decoys == 0
+
+
+def test_vectorized_counts_match_reference_implementation() -> None:
+    from kryvanta.core.specificity import _counts
+
+    decoys = generate_decoys(BLOCKS, 200, seed=4)
+    present = {800, 900, 600, 1500, 1300, 500, 2000, 1700, 7}
+    expected = [match_count(d, present) for d in decoys]
+    assert _counts(decoys, present).tolist() == expected
