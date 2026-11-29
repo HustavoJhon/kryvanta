@@ -76,6 +76,9 @@ def params_hash(payload: dict[str, Any]) -> str:
 class Workspace:
     sqlite_path: Path
     results_dir: Path
+    # "export": curated hackathon SQLite; "okr": public OKR 2.1.0 release (okr_dir).
+    source: str = "export"
+    okr_dir: Path | None = None
     _memo: dict[str, Any] = field(default_factory=dict, repr=False)
     _running: set[str] = field(default_factory=set, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -83,11 +86,18 @@ class Workspace:
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> Workspace:
         settings = settings or get_settings()
+        if settings.data_source == "okr":
+            okr = settings.okr_dir.resolve()
+            return cls(okr / "khipu.db", settings.results_dir.resolve(), "okr", okr)
         loc = DataLocator.from_settings(settings)
         return cls(loc.path(DEFAULT_SQLITE_NAME), settings.results_dir.resolve())
 
     @cached_property
     def corpus(self) -> Corpus:
+        if self.source == "okr":
+            from kryvanta.ingest.okr import load_okr_corpus
+
+            return load_okr_corpus(self.okr_dir or self.sqlite_path.parent)
         return load_corpus(self.sqlite_path)
 
     @cached_property
@@ -106,6 +116,7 @@ class Workspace:
 
     def provenance(self) -> dict[str, Any]:
         return {
+            "data_source": self.source,
             "dataset_sha256": self.corpus.sha256,
             "dataset_version": self.corpus.metadata.get("version"),
             "okr_version": self.corpus.metadata.get("version_okr"),

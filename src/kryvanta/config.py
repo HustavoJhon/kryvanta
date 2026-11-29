@@ -30,6 +30,10 @@ class Settings(BaseSettings):
 
     # Directory holding the official dataset. Kept outside Git, never modified.
     data_dir: Path | None = None
+    # Which corpus to analyse: the curated export (data_dir) or the public OKR
+    # release extracted by scripts/fetch_okr.sh (okr_dir).
+    data_source: Literal["export", "okr"] = "export"
+    okr_dir: Path = Path("data/raw/okr/extracted/open-khipu-repository-2.1.0/data")
     # Experiment runs and cached derived artifacts (gitignored, reproducible).
     results_dir: Path = Path("results")
 

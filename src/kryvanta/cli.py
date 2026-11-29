@@ -76,6 +76,45 @@ def cmd_experiments(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_okr(args: argparse.Namespace) -> int:
+    """Compare the public OKR release with the curated export, cord by cord."""
+    from pathlib import Path
+
+    from kryvanta.data.locator import DataLocator
+    from kryvanta.ingest.corpus import load_corpus
+    from kryvanta.ingest.okr import compare_with_export, load_okr_corpus
+    from kryvanta.ingest.schema import DEFAULT_SQLITE_NAME
+
+    settings = get_settings()
+    okr = load_okr_corpus(settings.okr_dir.resolve())
+    export = load_corpus(DataLocator.from_settings(settings).path(DEFAULT_SQLITE_NAME))
+    report = compare_with_export(okr, export)
+    report["okr_sha256"] = okr.sha256
+    report["export_sha256"] = export.sha256
+    out = Path(settings.results_dir) / "okr" / "compare.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, default=str))
+    print(
+        json.dumps(
+            {
+                k: report[k]
+                for k in (
+                    "kh_common",
+                    "n_kh_only_in_okr",
+                    "cords_in_both",
+                    "cords_only_in_export",
+                    "cords_only_in_okr",
+                    "agreement",
+                )
+            },
+            indent=2,
+        )
+    )
+    print(f"Full report: {out}")
+    ok = report["cords_only_in_export"] == 0 and all(v == 1.0 for v in report["agreement"].values())
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kryvanta")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -86,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
     exp.add_argument("ids", nargs="*", default=["all"])
     exp.add_argument("--set", action="append", metavar="KEY=VALUE", help="Override a parameter")
     exp.set_defaults(fn=cmd_experiments)
+    okr = sub.add_parser("okr", help="Public OKR release tools")
+    okr.add_argument("action", choices=["compare"])
+    okr.set_defaults(fn=cmd_okr)
     args = parser.parse_args(argv)
     configure_logging(get_settings())
     result: int = args.fn(args)
