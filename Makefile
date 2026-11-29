@@ -32,12 +32,18 @@ api: ## Run the API (http://127.0.0.1:8000/api/docs)
 	$(UV) run kryvanta serve
 
 ## ---- Science ----
-.PHONY: validate experiments experiments-list
+.PHONY: validate experiments experiments-list okr-fetch okr-compare
 validate: ## Validate the dataset against its documented guarantees
 	$(UV) run kryvanta validate
 
 experiments: ## Run all experiments (E01-E08); results in results/
 	$(UV) run kryvanta experiments run all
+
+okr-fetch: ## Download and verify the public OKR 2.1.0 release (Zenodo)
+	./scripts/fetch_okr.sh
+
+okr-compare: ## Compare the OKR release with the curated export cord by cord
+	$(UV) run kryvanta okr compare
 
 experiments-list: ## List experiments
 	$(UV) run kryvanta experiments list
