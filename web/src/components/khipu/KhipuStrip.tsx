@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useId, useMemo, useRef, type KeyboardEvent } from 'react'
+import { describeCord, nextCordIndex } from './cordNav'
 import type { CordRow, Knot } from '../../lib/api'
 import { codeFill, UNKNOWN_FILL, useColorCatalog } from '../../lib/colors'
 import { UnknownPatternDef } from './UnknownPattern'
@@ -97,6 +98,27 @@ export function KhipuStrip({
   }, [cords, spacing, mode, compact])
 
   const cordW = Math.max(3, Math.min(8, spacing * 0.5))
+  const baseId = useId()
+  const scroller = useRef<HTMLDivElement>(null)
+  const interactive = Boolean(onSelect)
+
+  // Keep the selected cord visible when it changes (keyboard or pointer).
+  useEffect(() => {
+    if (selected === null || !scroller.current) return
+    const x = geom.xs[selected]
+    const el = scroller.current
+    if (x < el.scrollLeft + 24 || x > el.scrollLeft + el.clientWidth - 24) {
+      el.scrollLeft = Math.max(0, x - el.clientWidth / 2)
+    }
+  }, [selected, geom.xs])
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!onSelect) return
+    const next = nextCordIndex(e.key, selected, cords)
+    if (next === undefined) return
+    e.preventDefault()
+    onSelect(next)
+  }
   const height = TOP + (compact ? MAX_LEN_PX * 0.55 : MAX_LEN_PX) + (compact ? 24 : 56)
 
   // group bands (validated groups only)
@@ -109,12 +131,29 @@ export function KhipuStrip({
   })
 
   return (
-    <div className="overflow-x-auto rounded-md border border-border bg-canvas">
+    <div
+      ref={scroller}
+      className="overflow-x-auto rounded-md border border-border bg-canvas focus-visible:outline-2 focus-visible:outline-accent"
+      tabIndex={interactive ? 0 : undefined}
+      role={interactive ? 'listbox' : undefined}
+      aria-label={
+        interactive
+          ? `Cuerdas colgantes (${cords.length}). Flechas: cuerda anterior o siguiente; Re Pág / Av Pág: grupo; Inicio / Fin.`
+          : undefined
+      }
+      aria-activedescendant={interactive && selected !== null ? `${baseId}-cord-${selected}` : undefined}
+      onKeyDown={onKeyDown}
+    >
+      {interactive && (
+        <p className="sr-only" aria-live="polite" data-testid="cord-announcer">
+          {selected !== null && cords[selected] ? describeCord(cords[selected], cords.length) : ''}
+        </p>
+      )}
       <svg
         width={geom.width}
         height={height}
-        role="img"
-        aria-label={`Representación de ${cords.length} cuerdas colgantes`}
+        role={interactive ? 'presentation' : 'img'}
+        aria-label={interactive ? undefined : `Representación de ${cords.length} cuerdas colgantes`}
         onMouseLeave={() => onSelect?.(selected)}
       >
         <defs>
@@ -148,6 +187,10 @@ export function KhipuStrip({
           return (
             <g
               key={c.uid}
+              id={`${baseId}-cord-${i}`}
+              role={interactive ? 'option' : undefined}
+              aria-selected={interactive ? isSel : undefined}
+              aria-label={interactive ? describeCord(c, cords.length) : undefined}
               onMouseEnter={() => onSelect?.(i)}
               onClick={() => onSelect?.(i)}
               className="cursor-pointer"
