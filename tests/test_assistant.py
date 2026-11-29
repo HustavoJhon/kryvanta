@@ -129,14 +129,27 @@ def test_anthropic_empty_response(ws: Workspace) -> None:
 
 
 def test_missing_credentials_reported(ws: Workspace) -> None:
+    import anthropic
+
     class NoCreds(AnthropicProvider):
         @property
         def client(self) -> Any:
-            raise RuntimeError("no credentials")
+            raise anthropic.AnthropicError("no credentials")
 
     ans = ask(ws, NoCreds(), "x")
     assert ans.stop == "error" and "credenciales" in ans.answer
     assert ans.evidence == []
+
+
+def test_other_client_failures_are_not_blamed_on_credentials(ws: Workspace) -> None:
+    class Broken(AnthropicProvider):
+        @property
+        def client(self) -> Any:
+            raise RuntimeError("misconfigured")
+
+    ans = ask(ws, Broken(), "x")
+    assert ans.stop == "error" and "credenciales" not in ans.answer
+    assert "RuntimeError" in ans.answer
 
 
 @pytest.mark.parametrize("kind", ["auth", "rate", "connection", "server"])

@@ -97,12 +97,17 @@ class AnthropicSession:
 
         try:
             client = self.p.client
-        except Exception as exc:  # e.g. no credentials found when building the client
+        except anthropic.AnthropicError as exc:  # the SDK reports missing credentials here
             return Step(
                 "",
                 [],
                 "error",
-                f"No hay credenciales de Anthropic configuradas ({type(exc).__name__}).",
+                "No se pudo crear el cliente de Anthropic: revisa las credenciales "
+                f"({type(exc).__name__}).",
+            )
+        except Exception as exc:  # other failures are configuration/runtime, not credentials
+            return Step(
+                "", [], "error", f"Error al crear el cliente de Anthropic ({type(exc).__name__})."
             )
         try:
             # Plain Messages API: no server-side fallback. If Claude declines, the
