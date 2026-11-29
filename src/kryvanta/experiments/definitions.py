@@ -12,8 +12,14 @@ from scipy.spatial.distance import pdist, squareform
 from kryvanta.core import compare, patterns, sequences
 from kryvanta.core.model import KhipuRecord
 from kryvanta.core.patterns import count_color_repeats, permute_within_groups
-from kryvanta.core.reference import Block, load_model
+from kryvanta.core.reference import load_model
 from kryvanta.core.sequences import lag1_log
+from kryvanta.core.specificity import (
+    generate_decoys,
+    max_statistic_p,
+    present_values,
+    specificity,
+)
 from kryvanta.core.stats import (
     adaptive_monte_carlo,
     assert_no_group_leak,
@@ -520,73 +526,21 @@ def clusters_exp(ws: Workspace, params: Params) -> Result:
 
 
 # ---------------------------------------------------------------------------
-def _trailing_zeros(v: int) -> int:
-    z = 0
-    while v and v % 10 == 0 and z < 2:
-        v //= 10
-        z += 1
-    return z
-
-
-def decoy_blocks(
-    blocks: list[Block], g: np.random.Generator, forbidden: set[int]
-) -> list[list[int]]:
-    """Decoy value sets with the same arithmetic shape and rounding as each block.
-
-    Every free operand ``v`` is replaced by a random multiple of ``10**z`` (z =
-    trailing zeros of ``v``, at most 2) in ``[0.5 v, 1.5 v]``, never an official
-    value; derived results are recomputed by summation. Operands shared between
-    blocks (800, 500) are drawn once so decoys keep the cross-block sharing.
-    """
-    mapping: dict[int, int] = {}
-    results = {r.result for b in blocks for r in b.relations}
-
-    def sub(v: int) -> int:
-        if v not in mapping:
-            step = 10 ** _trailing_zeros(v)
-            lo, hi = int(0.5 * v) // step, int(1.5 * v) // step
-            while True:
-                cand = int(g.integers(lo, hi + 1)) * step
-                if cand > 0 and cand not in forbidden and cand not in mapping.values():
-                    mapping[v] = cand
-                    break
-        return mapping[v]
-
-    out: list[list[int]] = []
-    for b in blocks:
-        local: dict[int, int] = {}
-        expected = len(b.values)
-        vals: list[int] = []
-        for rel in b.relations:
-            ops = [local[o] if o in results else sub(o) for o in rel.operands]
-            res = sum(ops)
-            local[rel.result] = res
-            for v in [*ops, res]:
-                if v not in vals:
-                    vals.append(v)
-        if len(vals) != expected or forbidden & set(vals):
-            # A sum collided with another value: redraw the whole decoy.
-            return decoy_blocks(blocks, g, forbidden)
-        out.append(vals)
-    return out
-
-
-def _block_share(blocks_values: list[list[int]], present: set[int]) -> float:
-    return float(np.mean([sum(v in present for v in b) / len(b) for b in blocks_values]))
-
-
 @experiment(
     id="E07_huanuco_ranking",
     title="Ranking de compatibilidad con el modelo de Huánuco",
     question="¿Qué registros contienen la estructura de bloques confirmada por las bases, y es esa coincidencia específica?",
     hypothesis="H1: algunos registros contienen los valores de los bloques más de lo que explica su tamaño (nulo de remuestreo) y más que estructuras señuelo de igual forma aritmética.",
-    null_model="(1) Registros simulados del mismo tamaño con valores de otras unidades; (2) 200 estructuras señuelo con igual aritmética y redondeo; (3) repetición con otra semilla.",
+    null_model="Principal: estructuras señuelo por registro (conserva todas las dependencias internas del registro). Controles: registros reales emparejados por tamaño y magnitud; registros simulados con valores de otras unidades (nulo de tamaño, liberal); estadístico máximo por selección; otra semilla.",
     defaults={
         "model": "huanuco",
         "n_resamples": 199,
         "seed": 0,
         "top": 25,
-        "n_decoys": 200,
+        "n_decoys": 999,
+        "decoy_spread": 0.5,
+        "match_size_tol": 1.5,
+        "match_mag_tol": 0.25,
         "robustness_seed": 1,
         "alpha": 0.05,
     },
@@ -620,39 +574,40 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
         and sm.q_value < params["alpha"]
     ]
 
-    # --- specificity against decoy structures --------------------------------
+    # --- structure-preserving nulls (core.specificity) ------------------------
     blocks = model.structure.blocks
     official = [b.values for b in blocks]
-    forbidden = {v for b in official for v in b}
-    g = np.random.default_rng(params["seed"] + 77)
-    decoys = [decoy_blocks(blocks, g, forbidden) for _ in range(params["n_decoys"])]
-    present = {
-        c.kh: {int(x) for x in ws.records[c.kh].values[~np.isnan(ws.records[c.kh].values)]}
-        for c in cands
-    }
-    spec_rows = []
-    for c in cands[: params["top"]]:
-        true_share = _block_share(official, present[c.kh])
-        decoy_shares = np.array([_block_share(d, present[c.kh]) for d in decoys])
-        spec_rows.append(
-            {
-                "kh": c.kh,
-                "true_share": true_share,
-                "decoy_mean_share": float(decoy_shares.mean()),
-                "specificity_p": float(
-                    (1 + (decoy_shares >= true_share - 1e-12).sum()) / (len(decoys) + 1)
-                ),
-            }
-        )
-    # Max-statistic correction: the top record was selected among all records, so
-    # compare the best record under the official blocks with the best record
-    # under each decoy structure (same records, same selection).
-    official_max = max((_block_share(official, present[kh]) for kh in present), default=0.0)
-    decoy_max = np.array(
-        [max((_block_share(d, present[kh]) for kh in present), default=0.0) for d in decoys]
+    decoys = generate_decoys(
+        blocks, params["n_decoys"], params["seed"] + 77, params["decoy_spread"]
     )
-    max_p = float((1 + (decoy_max >= official_max - 1e-12).sum()) / (len(decoys) + 1))
+    eligible = [ws.records[c.kh] for c in cands]
+    spec = specificity(
+        eligible, official, decoys, params["match_size_tol"], params["match_mag_tol"]
+    )
+    q_decoy = benjamini_hochberg([r.p_decoy for r in spec])
+    q_decoy_by = benjamini_yekutieli([r.p_decoy for r in spec])
+    matched_ps = [r.p_matched if r.p_matched is not None else 1.0 for r in spec]
+    q_matched = benjamini_hochberg(matched_ps)
+    spec_rows: list[dict[str, Any]] = [
+        {
+            "kh": r.kh,
+            "official_values_present": r.observed,
+            "decoy_mean": r.decoy_mean,
+            "p_decoy": r.p_decoy,
+            "q_decoy": qd,
+            "q_decoy_by": qby,
+            "n_matched_records": r.n_matched_records,
+            "p_matched": r.p_matched,
+            "q_matched": qm,
+        }
+        for r, qd, qby, qm in zip(spec, q_decoy, q_decoy_by, q_matched, strict=True)
+    ]
+    spec_rows.sort(key=lambda x: (x["p_decoy"], -x["official_values_present"]))
+    sig_decoy = [x["kh"] for x in spec_rows if x["q_decoy"] < params["alpha"]]
+    sig_matched = [x["kh"] for x in spec_rows if x["q_matched"] < params["alpha"]]
+    best, best_decoy_mean, max_p = max_statistic_p(eligible, official, decoys)
     k_min = 3
+    present = {r.kh: present_values(r) for r in eligible}
     true_hits = sum(
         1 for kh in present if any(sum(v in present[kh] for v in b) >= k_min for b in official)
     )
@@ -661,6 +616,13 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
             sum(1 for kh in present if any(sum(v in present[kh] for v in b) >= k_min for b in d))
             for d in decoys
         ]
+    )
+    specific = bool(sig_decoy) or max_p < params["alpha"]
+    verdict = (
+        "Hay registros cuya coincidencia con el modelo es específica frente a estructuras señuelo."
+        if specific
+        else "Evidencia insuficiente: ningún registro coincide con el modelo de Huánuco más que con "
+        "estructuras arbitrarias de la misma forma y redondeo."
     )
 
     # --- seed robustness ----------------------------------------------------------
@@ -691,7 +653,6 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
             "block_significant_alt_seed": sorted(sig_alt),
         }
 
-    top = cands[0] if cands else None
     return {
         "summary": {
             "model": res.model_id,
@@ -702,34 +663,37 @@ def ranking_exp(ws: Workspace, params: Params) -> Result:
             "excluded": [x.model_dump() for x in res.excluded],
             "unresolved_exclusions": res.unresolved_exclusions,
             "top": [c.kh for c in cands[: params["top"]]],
-            "block_values_significant_q05": sig_blocks,
             "summation_significant_q05": len(sig_sum),
             "spearman_score_vs_n_cords": rho_size,
             "spearman_score_vs_value_completeness": rho_comp,
+            "size_null_significant_q05": sig_blocks,
+            "decoy_null_significant_q05": sig_decoy,
+            "decoy_null_significant_by05": [
+                x["kh"] for x in spec_rows if x["q_decoy_by"] < params["alpha"]
+            ],
+            "matched_null_significant_q05": sig_matched,
+            "best_record_official_values": best,
+            "best_record_decoy_values_mean": best_decoy_mean,
+            "best_record_max_statistic_p": max_p,
             "records_with_ge3_values_of_a_block": true_hits,
             "decoy_records_with_ge3_values_mean": float(decoy_hits.mean()),
             "decoy_records_with_ge3_values_p": float(
                 (1 + (decoy_hits >= true_hits).sum()) / (len(decoys) + 1)
             ),
+            "verdict": "specific" if specific else "insufficient_evidence",
             **robustness,
         },
-        "specificity": spec_rows,
+        "specificity": spec_rows[: max(params["top"], 50)],
         "top_candidates": [c.model_dump() for c in cands[: params["top"]]],
         "disclaimer": res.disclaimer,
         "conclusion": (
-            f"Modelo {res.model_status} v{res.model_version}: {len(cands)} registros elegibles. "
-            f"{len(sig_blocks)} registros contienen valores de los bloques más de lo esperado por su tamaño "
-            f"(q_BH < {params['alpha']}): {', '.join(sig_blocks) or 'ninguno'}. "
-            f"{true_hits} registros tienen ≥{k_min} valores de un bloque, frente a {decoy_hits.mean():.1f} "
-            f"de media con estructuras señuelo. "
+            f"{verdict} Modelo {res.model_status} v{res.model_version}, {len(cands)} registros. "
+            f"Nulo de señuelos (conserva cada registro): {len(sig_decoy)} significativos (q_BH < {params['alpha']}). "
+            f"Registros emparejados: {len(sig_matched)}. Nulo de tamaño (liberal): {len(sig_blocks)}. "
+            f"Mejor registro: {best} valores oficiales frente a {best_decoy_mean:.1f} con señuelos "
+            f"(estadístico máximo p = {max_p:.3f}). "
             + (
-                f"Primer puesto: {top.kh}. Corregido por haberlo elegido entre {len(present)} registros "
-                f"(estadístico máximo frente a señuelos), p = {max_p:.3f}. "
-                if top
-                else ""
-            )
-            + (
-                f"Exclusiones no encontradas en el dataset: {', '.join(res.unresolved_exclusions)}. "
+                f"Exclusiones no resueltas: {', '.join(res.unresolved_exclusions)}. "
                 if res.unresolved_exclusions
                 else ""
             )
