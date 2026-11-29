@@ -21,7 +21,6 @@ const base = {
   top: ['KH0402', 'KH0512'],
   decoy_null_significant_q05: [],
   matched_null_significant_q05: [],
-  size_null_significant_q05: ['KH0402'],
   best_record_official_values: 6,
   best_record_decoy_values_mean: 5.2,
   best_record_max_statistic_p: 0.51,

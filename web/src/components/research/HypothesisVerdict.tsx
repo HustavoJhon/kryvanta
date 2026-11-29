@@ -34,7 +34,6 @@ export function HypothesisVerdict({ compact = false }: { compact?: boolean }) {
   const specific = s.verdict === 'specific'
   const decoySig = list(s.decoy_null_significant_q05)
   const matchedSig = list(s.matched_null_significant_q05)
-  const sizeSig = list(s.size_null_significant_q05)
   const maxP = num(s.best_record_max_statistic_p)
   const top1 = list(s.top)[0]
   const s10 =
@@ -78,10 +77,6 @@ export function HypothesisVerdict({ compact = false }: { compact?: boolean }) {
               <p className="font-mono text-ink">
                 {fmtValue(s.best_record_official_values)} valores frente a {fmtValue(s.best_record_decoy_values_mean)} · p = {pval(maxP)}
               </p>
-            </li>
-            <li className="rounded-md border border-border p-2.5">
-              <p className="text-ink-subtle">Nulo de tamaño (liberal, sólo referencia)</p>
-              <p className="font-mono text-ink">{sizeSig.length} significativos{sizeSig.length ? `: ${sizeSig.join(', ')}` : ''}</p>
             </li>
           </ul>
         )}
