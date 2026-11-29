@@ -23,6 +23,7 @@ unavailable components are dropped and the rest renormalized.
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -94,11 +95,14 @@ def feature_matrix(records: Sequence[KhipuRecord]) -> FeatureMatrix:
     keys = [r.kh for r in records]
     rows = [features(r) for r in records]
     raw = np.array([[row[f] for f in FEATURES] for row in rows], dtype=np.float64)
-    with np.errstate(all="ignore"):
+    # All-NaN columns (a feature undefined for every record) are expected in tiny
+    # corpora; they get center 0 / scale 1 below, so NumPy's warnings are noise.
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
         center = np.nanmedian(raw, axis=0)
         q75, q25 = np.nanpercentile(raw, [75, 25], axis=0)
+        fallback = np.nanstd(raw, axis=0)
     scale = (q75 - q25) / 1.349
-    fallback = np.nanstd(raw, axis=0)
     scale = np.where(scale > 0, scale, np.where(fallback > 0, fallback, 1.0))
     center = np.nan_to_num(center)
     z = (raw - center) / scale
