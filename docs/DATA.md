@@ -19,6 +19,7 @@ them as new observations. Cite the OKR with its Zenodo DOI.
 |---|---|---|
 | **OKR code repository** (GitHub `khipulab/open-khipu-repository`) | `LICENSE`: MIT, "Copyright (c) 2022 Open Khipu Repository Team". The grant covers "this software and associated documentation files". | Verified |
 | **OKR data release** (Zenodo record 18025748) | License field `other-open` ("Other (Open)", "No further description"), `access_right: open`. The README states no separate data license or terms; it asks to cite the DOI. | Verified that **no explicit data license is stated** |
+| **OKR release archive** (`open-khipu-repository-2.1.0.zip`, MD5 `c741d4d3…` as published) | Ships the same MIT `LICENSE` at its root, next to `data/`. The MIT grant names "software and associated documentation files"; whether the data files are meant to be covered is not stated. | Verified (wording ambiguous for data) |
 | **Curated hackathon export** (this SQLite/CSV) | Ships `LICENSE-OKR.txt` (the MIT text) and attribution in `LEEME.txt`. Its own conditions of use are defined by the event rules (`bases-y-reglas.md`), which could **not** be read in this project. | **Not verified** |
 
 Consequences:
@@ -33,10 +34,13 @@ Consequences:
 3. **Derived data:** aggregated statistics (counts, test results, rankings by
    record code) are kept in `results/` (gitignored) and summarized in docs.
    Row-level derived tables are not published.
-4. **Alternative route:** the public OKR release (zip on Zenodo, 79.8 MB, which
-   per the README contains `data/khipu.db`) can be ingested directly; see
-   *Ingesting the public OKR release* below. It was not downloaded here
-   because downloads require the owner's explicit approval.
+4. **Alternative route (implemented):** the public OKR release is downloaded
+   and verified with `make okr-fetch` and analysed with
+   `KRYVANTA_DATA_SOURCE=okr`; it reproduces the export exactly (see *Public OKR
+   release* below). Its use rests on the public release's own terms (MIT
+   `LICENSE` in the archive, "Other (Open)" on Zenodo, citation of the DOI), not
+   on the curated export's. The archive and extracted files stay in
+   `data/raw/okr/` (gitignored) and are not redistributed.
 5. To obtain a definitive data license, contact the OKR team
    (okr-team@googlegroups.com) and the hackathon organizers.
 
@@ -56,27 +60,6 @@ Consequences:
 |---|---|
 | `quipus_hackathon_sqlite/quipus_hackathon.sqlite` | `d4bd55e2b070883e100d77360e2f617b40d9f9980c309a9ad2e99394f67fc15e` |
 | `quipus_hackathon_csv/quipus_hackathon.csv` | `5b01b1a215c1461ac11863fb84028e6ca8e50ee46fd79c617be1caaab9ac6744` |
-
-## Ingesting the public OKR release
-
-The analysis code depends only on `ingest.corpus.Corpus` (tables `quipus`,
-`fuentes_quipu`, `unidad_fuente`, `cuerdas`, `grupos_nudos`, `nudos`,
-`colores`, `catalogo_colores`). To work from the public release instead of the
-curated export, an adapter must build those tables from OKR `khipu.db`,
-reproducing the documented rules of the export (`LEEME.txt`):
-
-| Export field | Rule to reproduce from OKR |
-|---|---|
-| cords | `CORD_LEVEL = 1` only; no subsidiaries or negative levels |
-| `posicion`, `posicion_cm` | `CORD_ORDINAL`, `ATTACH_POS` as observed (0 kept) |
-| `valor` | Σ `knot.knot_value_type` of accepted knots, only if all are positive integers; otherwise NULL with an explicit status. Never `knot_cluster.TOTAL_VALUE` |
-| `color` | `FULL_COLOR` with operators kept; several expressions joined by `|` in interval order, never sorted |
-| units | OKR has KH records only; the QU grouping and `grupo_particion` are curatorial and would default to one unit per KH (the 5 multi-KH units would be lost) |
-
-Steps (pending approval to download): download the Zenodo zip, verify its MD5
-(`c741d4d3bbdeba531f547d10f85e2925`), inspect the `khipu.db` schema, write
-`ingest/okr.py` producing a `Corpus`, and validate it against the export
-(per-KH cord counts, `valor` re-derivation, color strings) before switching.
 
 ## Units of analysis
 
@@ -119,3 +102,46 @@ joining two KH records.
 | varios_codigos | 1,202 | | sin_nudos_registrados | 12,628 |
 | sin_registro_color | 1,105 | | valor_de_nudo_cero_o_no_valido | 95 |
 | sin_codigo_completo | 36 | | nudos_fuera_de_tabla_aceptada | 1 |
+
+## Public OKR release: provenance and reproducible ingestion
+
+**Provenance verified (2026‑11‑29).** The curated export declares the SHA‑256 of
+its inputs in `metadatos.sha256_entradas`. The files of the public release match
+them exactly:
+
+| File in `open-khipu-repository-2.1.0.zip` | SHA‑256 | Export input |
+|---|---|---|
+| `data/khipu.db` | `607913034a0f478c…` | `okr` ✔ |
+| `data/KH0002_0010/AS1-AS9.db` | `2e0c6197a5946563…` | `as1_as9` ✔ |
+
+The export was therefore built from this public release.
+
+**Ingestion.** `make okr-fetch` downloads the archive from Zenodo, checks the
+published MD5, rejects unsafe paths and extracts only `khipu.db`,
+`AS1-AS9.db`, `okr-kh-numbers.csv`, `LICENSE`, `README.md` and `contributors`
+into `data/raw/okr/` (gitignored), writing `SHA256SUMS`. `ingest/okr.py`
+builds the same `Corpus` the engine uses. Select it with
+`KRYVANTA_DATA_SOURCE=okr` (default `export`).
+
+Rules reproduced from the export (each verified cord by cord):
+
+| Field | Rule |
+|---|---|
+| cords | `CORD_LEVEL = 1` |
+| `posicion`, `posicion_cm` | `CORD_ORDINAL`, `ATTACH_POS` (0 kept) |
+| accepted knots | knots whose `CLUSTER_ID` is a `knot_cluster` of the same cord; orphans → `nudos_fuera_de_tabla_aceptada` |
+| `valor` | Σ `knot_value_type` of accepted knots if all are positive integers; never `TOTAL_VALUE` |
+| `color` | distinct `FULL_COLOR` of `PCORD_FLAG = 0` rows in interval order, ends trimmed, inner spaces kept, joined by `" | "`; missing expressions keep the rest and set `sin_codigo_completo` |
+| loose types | numeric cells holding text are parsed; unparseable text becomes NULL, never 0 |
+
+**Reproduction result** (`make okr-compare`, also a `realdata` test): the 595
+KH records and **all 37,526 cords** of the export are present in the OKR
+corpus, and `posicion`, `posicion_cm`, `valor`, `estado_valor`, `color`,
+`estado_color`, `n_nudos`, `n_nudos_fuente` and `valor_parcial` agree on
+**100 %** of them. The OKR corpus has 33 more KH records and 1,856 more cords
+(outside the curatorial selection).
+
+**Not reproducible from the public release:** the selection of 600 units, the
+QU unit codes and multi-KH units (`grupo_particion`), the group-ownership
+controls and the inferred primary connections (`primary_inferred_zero_sentinel`).
+With the OKR source, each KH record is its own unit and partition.
