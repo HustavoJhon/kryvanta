@@ -98,3 +98,18 @@ def test_e10_explores_full_grid_and_adjusted_formula(ws: Workspace) -> None:
     )["result"]
     assert out["summary"]["n_configurations"] == 2 * len(WEIGHT_SCHEMES) * 2 * 2
     assert {n["null"] for n in out["nulls"]} == {"señuelos", "registros emparejados"}
+
+
+def test_runs_are_never_overwritten_and_results_are_hashed(ws: Workspace) -> None:
+    from kryvanta.experiments.runner import verify_run
+
+    a = run_experiment(ws, "E01_data_quality")["manifest"]
+    b = run_experiment(ws, "E01_data_quality")["manifest"]
+    assert a["run_id"] != b["run_id"]  # same second and params: suffixed, not overwritten
+    assert len(list_runs(ws, "E01_data_quality")) == 2
+    env = a["environment"]
+    assert env["python"] and env["packages"]["numpy"] and env["definitions_fingerprint"]
+    assert verify_run(ws, "E01_data_quality", a["run_id"])["status"] == "ok"
+    path = ws.results_dir / "experiments" / "E01_data_quality" / a["run_id"] / "result.json"
+    path.write_text(path.read_text().replace("pass", "PASS", 1))
+    assert verify_run(ws, "E01_data_quality", a["run_id"])["status"] == "modified"

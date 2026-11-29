@@ -60,6 +60,17 @@ def cmd_experiments(args: argparse.Namespace) -> int:
     from kryvanta.services.workspace import Workspace
 
     specs = all_specs()
+    if args.action == "verify":
+        from kryvanta.experiments.runner import list_runs, verify_run
+
+        ws = Workspace.from_settings()
+        bad = 0
+        for spec in specs:
+            for run in list_runs(ws, spec.id):
+                v = verify_run(ws, spec.id, run["run_id"])
+                bad += v["status"] == "modified"
+                print(f"{v['status']:12} {spec.id:30} {v['run_id']:28} commit={v['git_commit']}")
+        return 1 if bad else 0
     if args.action == "list":
         for s in specs:
             print(f"{s.id:30} {s.title}")
@@ -121,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("serve", help="Run the API server").set_defaults(fn=cmd_serve)
     sub.add_parser("validate", help="Validate the dataset").set_defaults(fn=cmd_validate)
     exp = sub.add_parser("experiments", help="List or run experiments")
-    exp.add_argument("action", choices=["list", "run"])
+    exp.add_argument("action", choices=["list", "run", "verify"])
     exp.add_argument("ids", nargs="*", default=["all"])
     exp.add_argument("--set", action="append", metavar="KEY=VALUE", help="Override a parameter")
     exp.set_defaults(fn=cmd_experiments)
