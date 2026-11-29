@@ -82,7 +82,7 @@ describe('routing', () => {
   it('renders a khipu with NULL values shown as not derivable', async () => {
     renderAt('/quipus/KH0001')
     expect(await screen.findByText('KH0001', { selector: 'span' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /3 cuerdas colgantes/ })).toBeInTheDocument()
+    expect(screen.getByRole('listbox', { name: /Cuerdas colgantes \(3\)/ })).toBeInTheDocument()
     expect(screen.getAllByText('∅').length).toBeGreaterThan(0)
   })
 
