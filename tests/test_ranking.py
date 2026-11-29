@@ -95,11 +95,26 @@ def test_block_values_null_uses_other_units_only() -> None:
     other = rec("KH0003", [11, 12, 13, 14, 15] * 4, partition="P2")
     ctx = ScoringContext.from_records([target, sibling, other])
     assert set(ctx.pool_excluding("P1").tolist()) == {11.0, 12.0, 13.0, 14.0, 15.0}
-    s = score_expectation(_exp("block_values"), target, 99, 0, m, ctx)
+    pool_exp = _exp("block_values").model_copy(
+        update={"params": {"null": "pool", "refine_below": 0.02, "refine_resamples": 199999}}
+    )
+    s = score_expectation(pool_exp, target, 99, 0, m, ctx)
     # Sibling of the same unit is excluded, so nothing in the pool matches; the
     # vectorized refinement reaches its resolution floor 1/(B2 + 1).
-    refine = int(_exp("block_values").params["refine_resamples"])
-    assert s.p_value == pytest.approx(1 / (refine + 1))
+    assert s.p_value == pytest.approx(1 / 200000)
+
+
+def test_block_values_default_null_is_decoy_and_keeps_record_intact() -> None:
+    m = load_model("huanuco")
+    e = _exp("block_values")
+    assert e.params["null"] == "decoy"
+    planted = rec("KH0001", [800, 700, 1500, 500, 2000, 13, 21])
+    ctx = ScoringContext.from_records([planted])
+    s = score_expectation(e, planted, 19, 0, m, ctx)
+    assert s.p_value == pytest.approx(1 / (int(e.params["n_decoys"]) + 1))
+    assert s.observed["decoy_mean_matches"] is not None
+    # Same record, same decoys (cached per model/version/params): deterministic.
+    assert score_expectation(e, planted, 19, 0, m, ctx).p_value == s.p_value
 
 
 def test_relation_located_requires_proximity() -> None:

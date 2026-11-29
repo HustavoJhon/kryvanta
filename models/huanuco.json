@@ -1,7 +1,7 @@
 {
   "id": "huanuco",
   "name": "Modelo etnohistórico de Huánuco",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "provisional",
   "summary": "Estructura aritmética de dos bloques de servicios (estatales y locales) recogida en las bases oficiales. Se buscan sus valores y relaciones en los registros y se contrastan con modelos nulos y con estructuras señuelo. Una coincidencia no identifica ni descifra ningún quipu.",
   "verification_note": "Los valores y sumas de los bloques están confirmados por las bases oficiales. Que esas sumas aparezcan como cuerdas agrupadas o contiguas, el peso de cada expectativa y las expectativas genéricas (cifras redondas, sumas adyacentes) son interpretaciones de este proyecto.",
@@ -69,9 +69,9 @@
       "id": "block_values",
       "label": "Valores de los bloques presentes",
       "kind": "block_values",
-      "params": { "refine_below": 0.02, "refine_resamples": 199999 },
+      "params": { "null": "decoy", "n_decoys": 999, "decoy_spread": 0.5, "decoy_seed": 77 },
       "weight": 0.5,
-      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. Se contrasta con registros simulados del mismo tamaño muestreados del corpus; el refinamiento usa 199 999 remuestreos para que el q-valor mínimo alcanzable (≈ nº de registros / 200 000) no impida la significación.",
+      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. El p-valor compara el registro, sin alterarlo, con 999 estructuras señuelo de la misma aritmética y redondeo (nulo que conserva las dependencias internas del registro).",
       "source": "bases2026",
       "verification": "verified_source"
     },
