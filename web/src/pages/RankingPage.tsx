@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Fragment, useState } from 'react'
-import { Link } from 'react-router'
 import { RecordLink } from '../components/khipu/RecordLink'
 import {
   Badge,
@@ -14,6 +13,7 @@ import {
   Notice,
   PageHeader,
 } from '../components/ui'
+import { HypothesisVerdict } from '../components/research/HypothesisVerdict'
 import { api, type Candidate } from '../lib/api'
 import { num, pct, pval } from '../lib/format'
 import { useAsync } from '../lib/useAsync'
@@ -48,7 +48,6 @@ function VerificationBadge({ v }: { v: string }) {
 export function RankingPage() {
   const model = useAsync((signal) => api.models({ signal }))
   const ranking = useAsync((signal) => api.ranking({ limit: 100 }, { signal }))
-  const control = useAsync((signal) => api.experiment('E07_huanuco_ranking', { signal }))
   const [open, setOpen] = useState<string | null>(null)
   const m = model.status === 'success' ? model.data.items.find((x) => x.id === 'huanuco') : undefined
 
@@ -128,16 +127,15 @@ export function RankingPage() {
           </div>
         </Card>
       )}
-      {control.status === 'success' && control.data.latest?.result.conclusion && (
-        <Notice tone="info" title="Control de especificidad (experimento E07)">
-          {String(control.data.latest.result.conclusion)}{' '}
-          <Link to="/experimentos/E07_huanuco_ranking" className="text-info hover:underline">Ver detalle</Link>
-        </Notice>
-      )}
+      <HypothesisVerdict />
       <Card>
         <CardHeader
-          title="Candidatos"
-          description={ranking.status === 'success' ? `${ranking.data.total} registros elegibles · ${ranking.data.n_ineligible} excluidos por datos insuficientes` : undefined}
+          title="Registros ordenados por compatibilidad"
+          description={
+            ranking.status === 'success'
+              ? `No son candidatos confirmados: el orden sirve para explorar. ${ranking.data.total} registros elegibles · ${ranking.data.n_ineligible} excluidos por datos insuficientes`
+              : undefined
+          }
           actions={<EvidenceTag kind="model" />}
         />
         {ranking.status === 'loading' && <LoadingState label="Calculando ranking (la primera vez tarda unos minutos; se actualiza solo)…" />}
@@ -154,7 +152,7 @@ export function RankingPage() {
                   <th className="px-3 py-2 font-medium">Componentes</th>
                   <th className="w-40 px-3 py-2 font-medium">Ajustada</th>
                   <th className="px-3 py-2 text-right font-medium">Cobertura</th>
-                  <th className="px-3 py-2 text-right font-medium" title="q (BH) de la presencia de valores de los bloques frente al nulo de tamaño; no corrige la especificidad">q valores</th>
+                  <th className="px-3 py-2 text-right font-medium" title="q (BH) de la presencia de valores de los bloques frente a estructuras señuelo (nulo que conserva cada registro)">q señuelos</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

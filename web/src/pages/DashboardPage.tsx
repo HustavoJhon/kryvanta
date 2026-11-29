@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { RecordLink } from '../components/khipu/RecordLink'
+import { HypothesisVerdict } from '../components/research/HypothesisVerdict'
 import {
   BarList,
   Card,
@@ -85,6 +86,8 @@ export function DashboardPage() {
           </CardBody>
         </Card>
       </div>
+
+      <HypothesisVerdict compact />
 
       <Card>
         <CardHeader
