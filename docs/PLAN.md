@@ -11,32 +11,22 @@
 | 4 · API | Endpoints de corpus, registros, comparación, patrones, ranking, experimentos (con trabajos en segundo plano), documentación |
 | 5 · Asistente | Herramientas con evidencia etiquetada, bucle agnóstico, proveedores Anthropic y offline |
 | 6 · Interfaz | Panel, explorador, ficha con 2D/3D, comparador, patrones, ranking, experimentos, asistente, datos, metodología |
-|## Pendiente / siguiente
+| 7 · Rigor (fase 2 del producto) | Modelo de Huánuco corregido con las bases; auditoría E02–E08; E09 calibración; especificidad con señuelos; licencias; asistente sin fallback; rendimiento, accesibilidad AA y consistencia API |
 
-1. **QU10001:** el código no existe en la exportación (QU0001–QU0600). Confirmar
-   con las bases a qué ficha corresponde y actualizar `models/huanuco.json`.
-2. **Condiciones de uso de la exportación curada:** leer las bases oficiales o
-   consultar a los organizadores y al equipo OKR (okr-team@googlegroups.com).
-3. **Ruta pública OKR:** con autorización para descargar el zip de Zenodo
-   (79.8 MB), escribir `ingest/okr.py` y validarlo contra la exportación.
-4. **Huánuco, siguiente paso científico:** un nulo que conserve la dependencia de
-   valores dentro de cada registro (p. ej., remuestrear registros completos de
-   magnitud comparable), y análisis de sensibilidad a `window` y a los pesos.
-5. **E03/E05:** separar la dependencia dentro de los grupos de la que hay entre
-   grupos.
-6. **Asistente:** prueba con Claude real (requiere autorización de coste) y un
-   conjunto de preguntas con respuestas verificables.
-7. Interacción con teclado para seleccionar cuerdas en la vista 2D (hoy la
-   tabla es la alternativa accesible).
+## En curso (fase 3 del producto)
 
-puestas verificables.
-4. Sensibilidad de E02 y del ranking a `max_window`, `min_target` y `mode`.
-5. Estabilidad del clustering (bootstrap por grupos) y alternativas a k fijo.
-6. Intervalos posicionales de color (`colores.inicio_cm/fin_cm`) en la
-   visualización.
+1. Nomenclaturas y QU10001 (`docs/NOMENCLATURE.md`).
+2. Nulo de E07 que conserve la dependencia interna de cada registro.
+3. Sensibilidad del modelo de Huánuco a ventanas, pesos y parámetros.
+4. Presentación de resultados negativos.
+5. Ingesta reproducible de la publicación pública OKR 2.1.0.
+6. Accesibilidad del explorador 2D (teclado).
+7. Pruebas de integración del asistente sin coste.
+8. Trazabilidad de experimentos.
 
 ## Flujo Git
 
 - Trabajo en `dev`, commits pequeños validados con `make check`, mensajes breves
   en inglés, sólo con la identidad del propietario y sin atribuciones de IA.
-- Push, merge a `main`, tags y despliegues sólo con aprobación explícita.
+- Al terminar cada fase, si todas las validaciones pasan: merge de `dev` en
+  `main` y push de ambas ramas. Despliegues sólo con aprobación explícita.
