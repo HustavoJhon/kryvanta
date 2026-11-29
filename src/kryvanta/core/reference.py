@@ -307,18 +307,32 @@ def score_expectation(
             # Structure-preserving null (core.specificity): the record is left
             # untouched; the official blocks are compared with decoy structures of
             # the same arithmetic shape and rounding.
-            from kryvanta.core.specificity import generate_decoys, match_count
+            from kryvanta.core.specificity import decoy_p, generate_decoys
 
             k = int(p.get("n_decoys", 999))
+            k2 = int(p.get("refine_decoys", 99999))
             spread = float(p.get("decoy_spread", 0.5))
             dseed = int(p.get("decoy_seed", 77))
-            key = (model.id, model.version, k, spread, dseed)
             cache = ctx.decoys if ctx is not None else {}
-            if key not in cache:
-                cache[key] = generate_decoys(blocks, k, dseed, spread)
-            counts = np.array([match_count(d, present) for d in cache[key]], dtype=float)
-            p_value = float((1 + (counts >= stat).sum()) / (k + 1))
-            observed["decoy_mean_matches"] = float(counts.mean())
+            key1 = (model.id, model.version, k, spread, dseed)
+            key2 = (model.id, model.version, k2, spread, dseed + 1_000_003)
+            if key1 not in cache:
+                cache[key1] = generate_decoys(blocks, k, dseed, spread)
+
+            def stage2() -> list[list[list[int]]]:
+                if key2 not in cache:
+                    cache[key2] = generate_decoys(blocks, k2, dseed + 1_000_003, spread)
+                return cache[key2]
+
+            p_value, mean, used, _refined = decoy_p(
+                present,
+                int(stat),
+                cache[key1],
+                stage2 if k2 > k else None,
+                float(p.get("refine_below", 0.02)),
+            )
+            observed["decoy_mean_matches"] = mean
+            observed["n_decoys"] = used
             return ExpectationScore(
                 id=e.id, score=float(np.mean(shares)), observed=observed, p_value=p_value
             )

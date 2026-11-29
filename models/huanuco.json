@@ -69,9 +69,9 @@
       "id": "block_values",
       "label": "Valores de los bloques presentes",
       "kind": "block_values",
-      "params": { "null": "decoy", "n_decoys": 999, "decoy_spread": 0.5, "decoy_seed": 77 },
+      "params": { "null": "decoy", "n_decoys": 999, "refine_below": 0.02, "refine_decoys": 99999, "decoy_spread": 0.5, "decoy_seed": 77 },
       "weight": 0.5,
-      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. El p-valor compara el registro, sin alterarlo, con 999 estructuras señuelo de la misma aritmética y redondeo (nulo que conserva las dependencias internas del registro).",
+      "rationale": "Proporción de valores distintos de cada bloque (800, 700, 1500, 500, 2000 / 800, 580, 1380, 500, 1880) presentes entre los valores completos. Cada bloque se evalúa por separado y sin exigir simetría. El p-valor compara el registro, sin alterarlo, con 999 estructuras señuelo de la misma aritmética y redondeo (nulo que conserva las dependencias internas del registro); si p ≤ 0.02 se refina con 99 999 señuelos nuevos.",
       "source": "bases2026",
       "verification": "verified_source"
     },

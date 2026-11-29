@@ -111,7 +111,9 @@ def test_block_values_default_null_is_decoy_and_keeps_record_intact() -> None:
     planted = rec("KH0001", [800, 700, 1500, 500, 2000, 13, 21])
     ctx = ScoringContext.from_records([planted])
     s = score_expectation(e, planted, 19, 0, m, ctx)
-    assert s.p_value == pytest.approx(1 / (int(e.params["n_decoys"]) + 1))
+    # At the stage-1 floor, so it is refined with the larger independent decoy set.
+    assert s.p_value == pytest.approx(1 / (int(e.params["refine_decoys"]) + 1))
+    assert s.observed["n_decoys"] == int(e.params["refine_decoys"])
     assert s.observed["decoy_mean_matches"] is not None
     # Same record, same decoys (cached per model/version/params): deterministic.
     assert score_expectation(e, planted, 19, 0, m, ctx).p_value == s.p_value
