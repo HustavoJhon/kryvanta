@@ -261,6 +261,11 @@ export function StripLegend() {
       <span>
         <span className="font-mono">∅</span> valor no derivable (NULL, no cero)
       </span>
+      <span className="w-full text-ink-subtle">
+        Teclado: <kbd className="font-mono">Tab</kbd> para enfocar las cuerdas, <kbd className="font-mono">← →</kbd> cuerda,{' '}
+        <kbd className="font-mono">Re Pág / Av Pág</kbd> grupo, <kbd className="font-mono">Inicio / Fin</kbd>,{' '}
+        <kbd className="font-mono">Esc</kbd> quitar selección.
+      </span>
       <span className="inline-flex items-center gap-1.5">
         <svg width="12" height="12"><rect x="3" y="1" width="6" height="10" fill="none" stroke="#fe8019" strokeDasharray="1 2" /></svg>
         Longitud no positiva o ausente (dibujada con longitud nominal)
