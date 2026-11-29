@@ -18,10 +18,14 @@ A model is a JSON file with:
 Scoring functions
 -----------------
 * ``block_values``: for each block, the share of its distinct values present
-  among the record's complete values; score = mean over blocks. Monte Carlo
-  null: records of the same number of values drawn with replacement from the
-  complete values of *other* units (``grupo_particion``), statistic = total
-  number of block values matched. Two-stage refinement as in ``stats``.
+  among the record's complete values; score = mean over blocks. The p-value
+  depends on ``params.null``:
+  ``"decoy"`` (default in the Huánuco model) — decoy structures of the same
+  shape and rounding; the record is untouched, so its internal dependencies are
+  preserved (``core.specificity``);
+  ``"pool"`` — records of the same number of values drawn from the complete
+  values of *other* units (liberal: ignores within-record dependence), with
+  two-stage refinement.
 * ``block_relations``: share of relations whose operand and result values are
   all present *and* whose cords lie in one validated group or within
   ``window`` consecutive cords (an interpretation of "recorded together").
@@ -198,6 +202,7 @@ class ScoringContext:
     pool: npt.NDArray[np.float64]
     pool_partition: npt.NDArray[np.str_]
     _cache: dict[str, npt.NDArray[np.float64]] = field(default_factory=dict)
+    decoys: dict[tuple[object, ...], list[list[list[int]]]] = field(default_factory=dict)
 
     @classmethod
     def from_records(cls, records: list[KhipuRecord]) -> ScoringContext:
@@ -298,6 +303,25 @@ def score_expectation(
         observed["n_values"] = len(present)
         stat = float(sum(len(m) for m in matches))
         p_value = None
+        if str(p.get("null", "pool")) == "decoy":
+            # Structure-preserving null (core.specificity): the record is left
+            # untouched; the official blocks are compared with decoy structures of
+            # the same arithmetic shape and rounding.
+            from kryvanta.core.specificity import generate_decoys, match_count
+
+            k = int(p.get("n_decoys", 999))
+            spread = float(p.get("decoy_spread", 0.5))
+            dseed = int(p.get("decoy_seed", 77))
+            key = (model.id, model.version, k, spread, dseed)
+            cache = ctx.decoys if ctx is not None else {}
+            if key not in cache:
+                cache[key] = generate_decoys(blocks, k, dseed, spread)
+            counts = np.array([match_count(d, present) for d in cache[key]], dtype=float)
+            p_value = float((1 + (counts >= stat).sum()) / (k + 1))
+            observed["decoy_mean_matches"] = float(counts.mean())
+            return ExpectationScore(
+                id=e.id, score=float(np.mean(shares)), observed=observed, p_value=p_value
+            )
         pool = ctx.pool_excluding(record.partition) if ctx is not None else np.empty(0)
         if pool.size > 0 and stat == 0:
             # P(T >= 0) = 1 exactly. Reporting it keeps every record in the FDR
