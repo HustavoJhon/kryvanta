@@ -15,7 +15,7 @@ estadística se presenta como un desciframiento.
 
 Documentación: [metodología](docs/METHODOLOGY.md) ·
 [experimentos y resultados](docs/EXPERIMENTS.md) · [datos y licencia](docs/DATA.md) ·
-[arquitectura](docs/ARCHITECTURE.md) · [plan](docs/PLAN.md)
+[arquitectura](docs/ARCHITECTURE.md) · [nomenclaturas](docs/NOMENCLATURE.md) · [plan](docs/PLAN.md)
 
 ## Requirements
 
@@ -45,8 +45,12 @@ redistribute them outside the team (see [docs/DATA.md](docs/DATA.md)).
 
 ```bash
 make validate      # validate the dataset (documented invariants)
-make experiments   # run E01–E08; results + manifests in results/
+make experiments   # run E01–E10; results + manifests in results/
 uv run kryvanta experiments run E02_sum_relations --set n_resamples=999
+uv run kryvanta experiments verify   # check stored results against their manifest hash
+make okr-fetch     # download + verify the public OKR 2.1.0 release (Zenodo, MD5)
+make okr-compare   # cord-by-cord comparison OKR vs curated export
+KRYVANTA_DATA_SOURCE=okr make experiments   # analyse the public release instead
 ```
 
 ## Research assistant
@@ -92,6 +96,7 @@ All settings are environment variables with prefix `KRYVANTA_` (see
 | `KRYVANTA_CORS_ORIGINS` | Vite dev origins | JSON list of allowed origins |
 | `KRYVANTA_DATA_DIR` | unset | Local dataset directory (read-only) |
 | `KRYVANTA_RESULTS_DIR` | `results` | Experiment runs and cache (gitignored) |
+| `KRYVANTA_DATA_SOURCE` | `export` | `export` (curated SQLite) or `okr` (public release in `KRYVANTA_OKR_DIR`) |
 | `KRYVANTA_LLM_PROVIDER` | `auto` | `auto`, `anthropic` or `offline` |
 | `KRYVANTA_LLM_MODEL` / `KRYVANTA_LLM_EFFORT` | `claude-opus-5-5` / `medium` | Assistant model settings |
 

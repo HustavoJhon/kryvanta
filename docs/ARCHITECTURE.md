@@ -35,9 +35,9 @@ intercambiable y una aplicación React.
 
 | Módulo | Responsabilidad |
 |---|---|
-| `ingest/` | Abre el SQLite en modo `ro&immutable`, comprueba el esquema, carga tablas con NULL preservados (`corpus.py`) y valida las garantías documentadas (`validate.py`). |
-| `core/` | Funciones puras sin dependencias de web. Definiciones en `docs/METHODOLOGY.md`. |
-| `experiments/` | Cada experimento declara pregunta, hipótesis, modelo nulo y parámetros. El runner guarda manifiesto y resultado. |
+| `ingest/` | Abre el SQLite en modo `ro&immutable`, comprueba el esquema, carga tablas con NULL preservados (`corpus.py`) y valida las garantías documentadas (`validate.py`). `okr.py` construye el mismo `Corpus` desde la publicación pública OKR 2.1.0 y lo compara cuerda a cuerda con la exportación. |
+| `core/` | Funciones puras sin dependencias de web. Definiciones en `docs/METHODOLOGY.md`. `specificity.py` contiene los nulos que conservan cada registro (estructuras señuelo, registros emparejados, estadístico máximo). |
+| `experiments/` | Cada experimento declara pregunta, hipótesis, modelo nulo y parámetros. El runner guarda manifiesto (parámetros, procedencia, entorno, huellas del motor y de las definiciones, hash del resultado) y resultado; nunca sobrescribe una ejecución; `kryvanta experiments verify` detecta resultados modificados. |
 | `services/workspace.py` | Carga perezosa del corpus, registros y rasgos; caché en disco de artefactos derivados con clave = sha256 del dataset + parámetros + huella del código de `core/` y `models/`. |
 | `assistant/` | Herramientas de sólo lectura con evidencia etiquetada, bucle agnóstico al proveedor y proveedores `anthropic` y `offline`. |
 | `api/` | Rutas: `corpus`, `khipus`, `compare`, `patterns`, `models`, `ranking`, `experiments`, `jobs`, `docs-md`, `assistant`, `health`. Errores con formato uniforme. |
@@ -45,7 +45,7 @@ intercambiable y una aplicación React.
 
 ## Formatos
 
-- **Datos originales:** SQLite (no se modifica; abierto como inmutable).
+- **Datos originales:** SQLite (no se modifica; abierto como inmutable). Dos fuentes intercambiables (`KRYVANTA_DATA_SOURCE`): la exportación curada (`export`, por defecto) y la publicación OKR verificada por MD5/SHA‑256 (`okr`).
 - **Derivados:** JSON en `results/cache/` y `results/experiments/` (gitignored,
   regenerables). El manifiesto de cada run fija la procedencia.
 - **Modelos de referencia:** JSON versionado en `models/`, validado con Pydantic.
