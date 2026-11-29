@@ -12,7 +12,7 @@ from scipy.spatial.distance import pdist, squareform
 from kryvanta.core import compare, patterns, sequences
 from kryvanta.core.model import KhipuRecord
 from kryvanta.core.patterns import count_color_repeats, permute_within_groups
-from kryvanta.core.reference import load_model
+from kryvanta.core.reference import load_model, relation_located
 from kryvanta.core.sequences import lag1_log
 from kryvanta.core.specificity import (
     generate_decoys,
@@ -856,5 +856,208 @@ def null_calibration_exp(ws: Workspace, params: Params) -> Result:
             f"(debe ser ≤ 5%) y {null_fdr['n_q_below_alpha']} descubrimientos falsos tras BH. "
             f"Semillas {params['seed']} y {params['robustness_seed']}: {fa['n_q_below_alpha']} y "
             f"{fb['n_q_below_alpha']} registros significativos; Jaccard {jaccard:.2f}."
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+WEIGHT_SCHEMES: dict[str, dict[str, float]] = {
+    "modelo": {"block_values": 0.5, "block_relations": 0.3, "round_values": 0.1, "summation": 0.1},
+    "iguales": {
+        "block_values": 0.25,
+        "block_relations": 0.25,
+        "round_values": 0.25,
+        "summation": 0.25,
+    },
+    "solo_bloques": {
+        "block_values": 0.6,
+        "block_relations": 0.4,
+        "round_values": 0.0,
+        "summation": 0.0,
+    },
+    "solo_valores": {
+        "block_values": 1.0,
+        "block_relations": 0.0,
+        "round_values": 0.0,
+        "summation": 0.0,
+    },
+}
+
+
+def _adjusted(scores: dict[str, float | None], weights: dict[str, float]) -> float:
+    total = sum(weights.values())
+    avail = {k: w for k, w in weights.items() if w > 0 and scores.get(k) is not None}
+    cov = sum(avail.values()) / total if total else 0.0
+    if not avail:
+        return 0.0
+    score = sum(w * (scores[k] or 0.0) for k, w in avail.items()) / sum(avail.values())
+    return score * cov
+
+
+@experiment(
+    id="E10_huanuco_sensitivity",
+    title="Sensibilidad del modelo de Huánuco",
+    question="¿Cambian el ranking o la conclusión de especificidad al variar los parámetros interpretativos del modelo?",
+    hypothesis="Robustez: la conclusión no debe depender de la ventana de proximidad, los pesos, la combinación de bloques, el umbral de elegibilidad ni el diseño de los nulos.",
+    null_model="Por configuración: nulo de señuelos (K = 999) con BH y estadístico máximo; nulo de registros emparejados con distintas tolerancias.",
+    defaults={
+        "model": "huanuco",
+        "n_resamples": 199,
+        "seed": 0,
+        "windows": [4, 8, 12, 20, 40, 100000],
+        "min_cords": [5, 10, 20],
+        "spreads": [0.5, 0.75, 1.0],
+        "n_decoys": 999,
+        "match_tols": [[1.25, 0.15], [1.5, 0.25], [2.0, 0.4]],
+        "alpha": 0.05,
+    },
+    tags=("modelo", "robustez"),
+)
+def huanuco_sensitivity_exp(ws: Workspace, params: Params) -> Result:
+    model = load_model(params["model"])
+    res = ws.ranking(params["model"], params["n_resamples"], params["seed"])
+    blocks = model.structure.blocks
+    official = [b.values for b in blocks]
+    cands = {c.kh: c for c in res.candidates}
+    records = [ws.records[kh] for kh in cands]
+    present = {r.kh: present_values(r) for r in records}
+
+    def comp_score(kh: str, cid: str) -> float | None:
+        return next((x.score for x in cands[kh].components if x.id == cid), None)
+
+    shares = {
+        r.kh: [sum(v in present[r.kh] for v in b) / len(b) for b in official] for r in records
+    }
+    rel_by_window = {
+        w: {
+            r.kh: (
+                sum(relation_located(r, rel, w) for b in blocks for rel in b.relations)
+                / sum(len(b.relations) for b in blocks)
+                if present[r.kh]
+                else None
+            )
+            for r in records
+        }
+        for w in params["windows"]
+    }
+
+    def ranking_for(
+        window: int, weights: dict[str, float], combine: str, min_cords: int
+    ) -> list[tuple[str, float]]:
+        rows = []
+        for r in records:
+            if r.n < min_cords:
+                continue
+            sh = shares[r.kh]
+            bv = (max(sh) if combine == "max" else float(np.mean(sh))) if present[r.kh] else None
+            scores = {
+                "block_values": bv,
+                "block_relations": rel_by_window[window][r.kh],
+                "round_values": comp_score(r.kh, "round_values"),
+                "summation": comp_score(r.kh, "summation"),
+            }
+            rows.append((r.kh, _adjusted(scores, weights)))
+        rows.sort(key=lambda x: (-x[1], x[0]))
+        return rows
+
+    base = ranking_for(12, WEIGHT_SCHEMES["modelo"], "mean", 5)
+    base_score = dict(base)
+    configs = []
+    for window in params["windows"]:
+        for wname, weights in WEIGHT_SCHEMES.items():
+            for combine in ("mean", "max"):
+                for min_cords in params["min_cords"]:
+                    rk = ranking_for(window, weights, combine, min_cords)
+                    common = [kh for kh, _ in rk]
+                    rho = _spearman(
+                        np.array([dict(rk)[k] for k in common]),
+                        np.array([base_score.get(k, 0.0) for k in common]),
+                    )
+                    configs.append(
+                        {
+                            "window": window if window < 100000 else "sin límite",
+                            "weights": wname,
+                            "combine": combine,
+                            "min_cords": min_cords,
+                            "n_records": len(rk),
+                            "top1": rk[0][0] if rk else None,
+                            "top5": [kh for kh, _ in rk[:5]],
+                            "top5_overlap_with_base": len(
+                                {kh for kh, _ in rk[:5]} & {kh for kh, _ in base[:5]}
+                            ),
+                            "spearman_with_base": rho,
+                        }
+                    )
+
+    nulls = []
+    for spread in params["spreads"]:
+        decoys = generate_decoys(blocks, params["n_decoys"], params["seed"] + 77, spread)
+        spec = specificity(records, official, decoys)
+        q = benjamini_hochberg([s.p_decoy for s in spec])
+        best, best_decoy, max_p = max_statistic_p(records, official, decoys)
+        nulls.append(
+            {
+                "null": "señuelos",
+                "spread": spread,
+                "n_significant_q05": sum(x < params["alpha"] for x in q),
+                "significant": [s.kh for s, x in zip(spec, q, strict=True) if x < params["alpha"]],
+                "min_p": min(s.p_decoy for s in spec),
+                "max_statistic_p": max_p,
+                "best_official_values": best,
+                "best_decoy_values_mean": best_decoy,
+            }
+        )
+    for size_tol, mag_tol in params["match_tols"]:
+        spec = specificity(records, official, [], size_tol, mag_tol)
+        ps = [s.p_matched if s.p_matched is not None else 1.0 for s in spec]
+        q = benjamini_hochberg(ps)
+        nulls.append(
+            {
+                "null": "registros emparejados",
+                "size_tol": size_tol,
+                "mag_tol": mag_tol,
+                "median_matched_records": float(np.median([s.n_matched_records for s in spec])),
+                "n_significant_q05": sum(x < params["alpha"] for x in q),
+                "significant": [s.kh for s, x in zip(spec, q, strict=True) if x < params["alpha"]],
+                "min_p": min(ps),
+            }
+        )
+
+    top1 = Counter(c["top1"] for c in configs)
+    any_specific = any(n["n_significant_q05"] > 0 for n in nulls) or any(
+        n.get("max_statistic_p", 1.0) < params["alpha"] for n in nulls
+    )
+    rhos = [c["spearman_with_base"] for c in configs if c["spearman_with_base"] is not None]
+    return {
+        "summary": {
+            "n_configurations": len(configs),
+            "top1_counts": dict(top1.most_common()),
+            "share_configs_top1_is_base_top1": top1.get(base[0][0], 0) / len(configs)
+            if configs
+            else None,
+            "base_top1": base[0][0] if base else None,
+            "spearman_with_base_min": min(rhos) if rhos else None,
+            "spearman_with_base_median": float(np.median(rhos)) if rhos else None,
+            "null_configurations": len(nulls),
+            "null_configurations_with_any_significant": sum(
+                n["n_significant_q05"] > 0 for n in nulls
+            ),
+            "conclusion_changes": any_specific,
+        },
+        "configurations": configs,
+        "nulls": nulls,
+        "conclusion": (
+            f"{len(configs)} configuraciones de ventana, pesos, combinación de bloques y umbral: "
+            f"{base[0][0] if base else '—'} encabeza el ranking en el "
+            f"{(top1.get(base[0][0], 0) / len(configs) if configs else 0):.0%} de ellas "
+            f"(Spearman con la configuración base: mediana {np.median(rhos) if rhos else float('nan'):.2f}, "
+            f"mínimo {min(rhos) if rhos else float('nan'):.2f}). "
+            + (
+                "En alguna configuración de los nulos aparece una coincidencia específica: revisar 'nulls'."
+                if any_specific
+                else f"En ninguna de las {len(nulls)} configuraciones de nulos (señuelos con margen "
+                "±50–100 %, registros emparejados con tres tolerancias) hay registros significativos ni "
+                "estadístico máximo < 0.05: la ausencia de un candidato específico es robusta."
+            )
         ),
     }

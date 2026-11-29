@@ -81,3 +81,20 @@ def test_parse_overrides() -> None:
         "mode": "anywhere",
         "x": [1, 2],
     }
+
+
+def test_e10_explores_full_grid_and_adjusted_formula(ws: Workspace) -> None:
+    from kryvanta.experiments.definitions import WEIGHT_SCHEMES, _adjusted
+
+    # score over available components, times coverage of the weight
+    w = {"a": 0.5, "b": 0.5}
+    assert _adjusted({"a": 1.0, "b": None}, w) == 0.5
+    assert _adjusted({"a": 1.0, "b": 0.0}, w) == 0.5
+    assert _adjusted({"a": None, "b": None}, w) == 0.0
+    out = run_experiment(
+        ws,
+        "E10_huanuco_sensitivity",
+        {"n_resamples": 9, "n_decoys": 49, "windows": [4, 12], "min_cords": [1, 5]},
+    )["result"]
+    assert out["summary"]["n_configurations"] == 2 * len(WEIGHT_SCHEMES) * 2 * 2
+    assert {n["null"] for n in out["nulls"]} == {"señuelos", "registros emparejados"}
